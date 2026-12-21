@@ -16,6 +16,7 @@ import { logger } from '@/lib/logger';
 import { getImagePath, isImageLinkExpired, signImagePath, uploadJournalImage, MAX_IMAGE_BYTES } from '@/utils/journalImages';
 import { ENTRY_PROSE_CLASS } from './InteractiveContent';
 import { FutureLetterNode } from './futureLetterNode';
+import { insertBlock } from './insertBlock';
 
 interface RichTextEditorProps {
   content: string;
@@ -177,7 +178,9 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     setIsUploading(true);
     try {
       const src = await uploadJournalImage(file, userId);
-      if (!editor.isDestroyed) editor.chain().focus().setImage({ src }).run();
+      if (editor.isDestroyed) return;
+      insertBlock(editor, 'image', { src });
+      editor.commands.focus();
     } catch (error) {
       logger.error('RichTextEditor', 'failed to upload image:', error);
       toast.error("Couldn't add that photo. Please try again.");
@@ -201,7 +204,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     // FutureLetterNodeView for the inline write/seal UI. Nothing is sent
     // until the user fills it in and hits "Seal it" there.
     // No .focus(): the composer focuses itself, and the editor would take it back.
-    editor.chain().insertContent({ type: 'futureLetter' }).run();
+    insertBlock(editor, 'futureLetter');
   }, [editor]);
 
   if (!editor) {
