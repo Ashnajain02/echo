@@ -44,6 +44,11 @@ describe('computeStats', () => {
     expect(computeStats([at(0), at(10)], [], [], now).weather.averageTemperatureCelsius).toBe(5);
   });
 
+  it('counts an artist named like a built-in property', () => {
+    const song = entry('2026-03-24T02:30:00Z', { spotify_track_name: 'x', spotify_track_artist: 'constructor' });
+    expect(computeStats([song], [], [], now).music.topArtist).toEqual({ artist: 'constructor', count: 1 });
+  });
+
   it('finds the best habit streak', () => {
     const completions = ['2026-03-22', '2026-03-23'].map((completed_date) => ({ habit_id: 'h1', completed_date }));
     const habits = [{ id: 'h2', name: 'Run' }, { id: 'h1', name: 'Read' }];
@@ -61,5 +66,8 @@ describe('parseQuestions', () => {
   it('rejects a reply it cannot use', () => {
     expect(() => parseQuestions('')).toThrow();
     expect(() => parseQuestions('[]')).toThrow();
+    expect(() => parseQuestions('["Who was there?", "What did')).toThrow();
+    expect(() => parseQuestions("I can't help with that.")).toThrow();
+    expect(parseQuestions('Who was there?')).toEqual(['Who was there?']);
   });
 });

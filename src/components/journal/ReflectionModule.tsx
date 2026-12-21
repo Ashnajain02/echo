@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { generateReflectionQuestions } from '@/services/api';
@@ -36,12 +36,20 @@ const ReflectionModule: React.FC<ReflectionModuleProps> = ({
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [answer, setAnswer] = useState(reflectionAnswer || '');
   const [isEditing, setIsEditing] = useState(false);
+  const isEditingRef = useRef(isEditing);
+  isEditingRef.current = isEditing;
   const [showModule, setShowModule] = useState(!!reflectionQuestion);
 
   // What's stored right now. Closing the editor goes back to this.
   const [saved, setSaved] = useState({ question: reflectionQuestion, answer: reflectionAnswer });
   useEffect(() => {
     setSaved({ question: reflectionQuestion, answer: reflectionAnswer });
+    // Someone who is writing keeps what's on screen.
+    if (isEditingRef.current) return;
+    setQuestions(reflectionQuestion ? [reflectionQuestion] : []);
+    setCurrentQuestionIndex(0);
+    setAnswer(reflectionAnswer || '');
+    setShowModule(!!reflectionQuestion);
   }, [reflectionQuestion, reflectionAnswer]);
 
   const currentQuestion = questions[currentQuestionIndex] || '';
@@ -106,6 +114,7 @@ const ReflectionModule: React.FC<ReflectionModuleProps> = ({
   };
 
   const deleteReflection = async () => {
+    if (!window.confirm('Delete this reflection? This cannot be undone.')) return;
     setIsLoading(true);
     try {
       await onSave(null, null);
@@ -127,7 +136,7 @@ const ReflectionModule: React.FC<ReflectionModuleProps> = ({
   };
 
   const handleClose = () => {
-    if (isEditing && answer.trim()) {
+    if (answer.trim() && answer.trim() !== (saved.answer ?? '')) {
       const confirmed = window.confirm('You have an unsaved reflection. Are you sure you want to discard it?');
       if (!confirmed) return;
     }

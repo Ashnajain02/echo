@@ -37,11 +37,10 @@ export function useAudioPlayer() {
   };
 
   const pause = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-    }
+    detachCanPlay(); // It may still be loading, and would start by itself.
+    audioRef.current?.pause();
     clearInterval_();
-    setState(prev => ({ ...prev, isPlaying: false }));
+    setState(prev => ({ ...prev, isPlaying: false, isLoading: false }));
   }, []);
 
   const playClip = useCallback((previewUrl: string, startSeconds: number, endSeconds: number) => {
@@ -59,7 +58,11 @@ export function useAudioPlayer() {
     if (!audioRef.current) {
       audioRef.current = new Audio();
       audioRef.current.preload = 'auto';
+      // The preview can be shorter than the clip.
+      audioRef.current.addEventListener('ended', pause);
       audioRef.current.addEventListener('error', () => {
+        // Clearing the source on the way out counts as an error too.
+        if (!audioRef.current?.getAttribute('src')) return;
         const mediaError = audioRef.current?.error;
         logger.error('useAudioPlayer', 'audio element error', {
           code: mediaError?.code,
@@ -93,6 +96,7 @@ export function useAudioPlayer() {
     const onCanPlay = () => {
       audio.currentTime = startSeconds;
       audio.play().then(() => {
+        if (audio.paused) return;
         setState(prev => ({
           ...prev,
           isPlaying: true,
@@ -110,6 +114,8 @@ export function useAudioPlayer() {
           }
         }, 100);
       }).catch((err: unknown) => {
+        // Paused before it got going.
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         const message = err instanceof Error ? err.message : String(err);
         const isAutoplayBlocked = err instanceof DOMException && err.name === 'NotAllowedError';
         logger.error('useAudioPlayer', 'audio.play() rejected', { message, src: audio.src });
@@ -141,7 +147,8 @@ export function useAudioPlayer() {
       const audio = audioRef.current;
       if (audio) {
         audio.pause();
-        audio.src = '';
+        audio.removeAttribute('src');
+        audio.load();
       }
     };
   }, []);

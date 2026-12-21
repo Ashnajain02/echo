@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import type { JournalEntry } from '@/types';
@@ -11,6 +11,7 @@ import EntryActions from './EntryActions';
 import { useEntryState } from './useEntryState';
 import { useEntryFutureLetters } from '@/hooks/useFutureLetters';
 import FutureLetterCard from './future-letters/FutureLetterCard';
+import { useReplyDrafts } from './future-letters/useReplyDrafts';
 import { useFutureLetterPortalTargets } from './future-letters/useFutureLetterPortalTargets';
 
 // Lazy: this component is reachable from LandingPage (via LandingEntry),
@@ -54,6 +55,14 @@ const JournalEntryFullView: React.FC<JournalEntryFullViewProps> = ({
   const state = useEntryState({ entry, isPreview, initialWeatherEnabled });
   const { letters: futureLetters, openLetter, saveReply } = useEntryFutureLetters(isPreview ? undefined : entry.id);
   const letterPortals = useFutureLetterPortalTargets(state.contentRef, state.localContent, futureLetters);
+
+  const { replyDrafts, onReplyDraftChange } = useReplyDrafts();
+
+  // Blurred text can't be read, so its checkboxes shouldn't work either.
+  const { contentRef, shouldBlurContent, isEditing } = state;
+  useEffect(() => {
+    if (contentRef.current) contentRef.current.inert = shouldBlurContent;
+  }, [contentRef, shouldBlurContent, isEditing]);
 
   if (state.isEditing) {
     return (
@@ -130,7 +139,13 @@ const JournalEntryFullView: React.FC<JournalEntryFullViewProps> = ({
               whole lifecycle, not a second one down here. */}
           {letterPortals.map(({ letter, mountEl }) =>
             createPortal(
-              <FutureLetterCard letter={letter} onOpen={openLetter} onSaveReply={saveReply} />,
+              <FutureLetterCard
+                letter={letter}
+                onOpen={openLetter}
+                onSaveReply={saveReply}
+                replyDraft={replyDrafts[letter.id]}
+                onReplyDraftChange={onReplyDraftChange}
+              />,
               mountEl,
               letter.id,
             )

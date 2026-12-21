@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createAdminClient } from "../_shared/admin.ts";
-import { createResponder } from "../_shared/http.ts";
+import { createResponder, readJsonBody } from "../_shared/http.ts";
 import { getCallerId, isWithinLimits } from "../_shared/rateLimit.ts";
 import { generateQuestions, ReflectionError } from "../_shared/reflection.ts";
 
@@ -19,7 +19,7 @@ serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
-    const { content, mood, track } = await req.json();
+    const { content, mood, track } = await readJsonBody(req);
     if (!content || typeof content !== "string") {
       return json({ error: "Journal content is required" }, 400);
     }
@@ -27,7 +27,7 @@ serve(async (req) => {
     const allowed = await isWithinLimits(createAdminClient(), [
       { bucket: `reflection-demo:caller:${await getCallerId(req)}`, max: 10, windowSeconds: HOUR },
       { bucket: "reflection-demo:everyone", max: 500, windowSeconds: DAY },
-    ]);
+    ], { refuseIfBroken: true });
     if (!allowed) {
       return json({ error: "The demo is busy. Sign up to keep reflecting, or try again later." }, 429);
     }

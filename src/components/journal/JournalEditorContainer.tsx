@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { JournalEntry } from '@/types';
 import { getPlainTextContent, hasBodyContent } from '@/utils/journalEntryMapper';
@@ -8,7 +8,7 @@ import { logger } from '@/lib/logger';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { formatEntryTime } from '@/utils/dateUtils';
+import { formatEntryTime, getLocalDate } from '@/utils/dateUtils';
 import MusicSection from '@/components/music/MusicSection';
 import { useWeatherData } from '@/hooks/useWeatherData';
 import MoodSelector from '@/components/MoodSelector';
@@ -24,7 +24,7 @@ interface JournalEditorContainerProps {
   onSaveAndClose: (entry: JournalEntry) => Promise<void>;
   onAutoSave: (entry: JournalEntry) => void;
   lastAutoSave: Date | null;
-  autoSaveFailed: boolean;
+  autoSaveError: string | null;
 }
 
 const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
@@ -34,13 +34,16 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
   onSaveAndClose,
   onAutoSave,
   lastAutoSave,
-  autoSaveFailed,
+  autoSaveError,
 }) => {
   const {
     weatherData,
     locationError,
     handleGetWeather
-  } = useWeatherData(entry.weather);
+  } = useWeatherData(entry.weather, {
+    // Today's weather doesn't belong on a draft from another day.
+    autoFetch: entry.date === getLocalDate(),
+  });
 
   const [content, setContent] = useState(entry.content || '');
   const [selectedMood, setSelectedMood] = useState(entry.mood || 'neutral');
@@ -48,6 +51,7 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
   const [isPublishing, setIsPublishing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const isBusy = isPublishing || isDeleting || isSaving;
 
   const getCurrentEntry = useCallback((): JournalEntry => {
@@ -60,10 +64,15 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
     };
   }, [entry, content, selectedMood, selectedTrack, weatherData]);
 
+  // Only opening a draft saves nothing. Once something has changed every later
+  // state counts, including changing it back.
+  const hasChanged = useRef(false);
   useEffect(() => {
-    const currentEntry = getCurrentEntry();
-    onAutoSave(currentEntry);
-  }, [getCurrentEntry, onAutoSave]);
+    const current = getCurrentEntry();
+    hasChanged.current ||= current.content !== (entry.content || '') || current.mood !== entry.mood
+      || current.track !== entry.track || current.weather !== entry.weather;
+    if (hasChanged.current) onAutoSave(current);
+  }, [getCurrentEntry, onAutoSave, entry]);
 
   const handlePublish = async () => {
     if (isBusy) return;
@@ -135,8 +144,8 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
     }
   };
 
-  const autoSaveText = autoSaveFailed
-    ? <span role="status" className="text-destructive">Not saved. Check your connection.</span>
+  const autoSaveText = autoSaveError
+    ? <span role="status" className="text-destructive">{autoSaveError}</span>
     : lastAutoSave
     ? <>Auto-saved {formatEntryTime(lastAutoSave.getTime())}</>
     : null;
@@ -178,6 +187,7 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
         <RichTextEditor
           content={content}
           onChange={setContent}
+          onUploadingChange={setIsUploading}
           placeholder="What's on your mind today..."
           disabled={isBusy}
         />
@@ -199,7 +209,7 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
           <Button
             variant="outline"
             onClick={handleSaveAndClose}
-            disabled={isBusy}
+            disabled={isBusy || isUploading}
             className="text-muted-foreground"
           >
             <Save className="h-4 w-4 mr-2" />
@@ -207,7 +217,7 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
           </Button>
           <Button
             onClick={handlePublish}
-            disabled={isBusy}
+            disabled={isBusy || isUploading}
             className="bg-foreground text-background hover:bg-foreground/90"
           >
             <Send className="h-4 w-4 mr-2" />

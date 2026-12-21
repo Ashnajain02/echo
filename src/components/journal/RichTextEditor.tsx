@@ -20,6 +20,8 @@ import { FutureLetterNode } from './futureLetterNode';
 interface RichTextEditorProps {
   content: string;
   onChange: (content: string) => void;
+  /** Publishing or saving during an upload would leave the photo out. */
+  onUploadingChange?: (isUploading: boolean) => void;
   placeholder?: string;
   className?: string;
   disabled?: boolean;
@@ -53,6 +55,7 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({ label, onClick, isActive,
 const RichTextEditor: React.FC<RichTextEditorProps> = ({
   content,
   onChange,
+  onUploadingChange,
   placeholder = "Write your thoughts...",
   className,
   disabled = false,
@@ -60,6 +63,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   const { authState } = useAuth();
   const userId = authState.user?.id;
   const [isUploading, setIsUploading] = useState(false);
+  useEffect(() => onUploadingChange?.(isUploading), [isUploading, onUploadingChange]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const editor = useEditor({
@@ -113,6 +117,16 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       onChange(editor.getHTML());
     },
     editorProps: {
+      // A picture linked from another site tells that site whenever the entry is
+      // opened, and disappears if they remove it.
+      transformPastedHTML: (html) => {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const outside = Array.from(doc.querySelectorAll('img')).filter((img) => !getImagePath(img.getAttribute('src')));
+        if (outside.length === 0) return html;
+        outside.forEach((img) => img.remove());
+        toast.info("Pictures from other sites weren't added. Save them first, then use the photo button.");
+        return doc.body.innerHTML;
+      },
       attributes: {
         class: cn('max-w-none focus:outline-none min-h-[200px]', ENTRY_PROSE_CLASS),
       },
@@ -125,7 +139,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   }, [editor, disabled]);
 
   // Photo links expire. Replace old ones in the document, so they show here and
-  // get saved with the entry.
+  // get saved with the next edit. It isn't an edit itself.
   useEffect(() => {
     if (!editor) return;
     const expired = new Set<string>();
@@ -142,7 +156,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
         editor.state.doc.descendants((node, pos) => {
           if (node.type.name === 'image' && node.attrs.src === src) tr.setNodeAttribute(pos, 'src', fresh);
         });
-        editor.view.dispatch(tr.setMeta('addToHistory', false));
+        editor.view.dispatch(tr.setMeta('addToHistory', false).setMeta('preventUpdate', true));
       } catch (error) {
         logger.error('RichTextEditor', 'failed to refresh image link:', error);
       }
@@ -158,7 +172,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       toast.error('That photo is too big. The limit is 5 MB.');
       return;
     }
-    if (!editor || !userId) return;
+    if (!editor || !userId || disabled) return;
 
     setIsUploading(true);
     try {
@@ -170,7 +184,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     } finally {
       setIsUploading(false);
     }
-  }, [editor, userId]);
+  }, [editor, userId, disabled]);
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

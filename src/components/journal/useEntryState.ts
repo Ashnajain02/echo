@@ -3,10 +3,9 @@ import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useJournal } from '@/contexts/JournalContext';
 import { useUserPreferences } from '@/hooks/useUserPreferences';
-import { useDrafts } from '@/contexts/DraftsContext';
 import type { JournalEntry } from '@/types';
 import { formatTemperature } from '@/utils/temperature';
-import { getErrorMessage } from '@/lib/errors';
+import { EntryChangedError, getErrorMessage } from '@/lib/errors';
 import { isPlayableTrack } from '@/utils/track';
 import { removeUnusedImages } from '@/utils/journalImages';
 import { logger } from '@/lib/logger';
@@ -26,8 +25,7 @@ interface UseEntryStateOptions {
 export function useEntryState({ entry, isPreview, initialWeatherEnabled }: UseEntryStateOptions) {
   const { authState } = useAuth();
   const userId = authState.user?.id;
-  const { entries, deleteEntry, addCommentToEntry, deleteCommentFromEntry, updateEntryContent, updateReflection } = useJournal();
-  const { drafts } = useDrafts();
+  const { deleteEntry, addCommentToEntry, deleteCommentFromEntry, updateEntryContent, updateReflection } = useJournal();
 
   const [isEditing, setIsEditing] = useState(false);
   const [hasClickedToPlay, setHasClickedToPlay] = useState(false);
@@ -38,7 +36,9 @@ export function useEntryState({ entry, isPreview, initialWeatherEnabled }: UseEn
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Content changed on screen but not yet sent to be saved.
   const pendingContentRef = useRef<string | null>(null);
-  const lastSavedContentRef = useRef(entry.content);
+  // The saved text that what's on screen started from.
+  const savedContentRef = useRef(entry.content);
+  const savingContentRef = useRef<string | null>(null);
 
   // Latch weather on once the parent observer reports the entry is in view.
   // Intentionally one-way: scrolling out (or expanding the Notes section, which
@@ -52,14 +52,13 @@ export function useEntryState({ entry, isPreview, initialWeatherEnabled }: UseEn
     }
   }, [initialWeatherEnabled]);
 
-  // Sync local content when entry.content changes externally (e.g. another
-  // tab edits it). Compare against last-saved so we don't clobber in-flight
-  // local edits.
+  // Show the entry's new text when something other than a checkbox changed it.
+  // A checkbox ticked on the old text is dropped: saving it would undo the change.
   useEffect(() => {
-    if (entry.content !== lastSavedContentRef.current) {
-      lastSavedContentRef.current = entry.content;
-      if (pendingContentRef.current === null) setLocalContent(entry.content);
-    }
+    if (entry.content === savedContentRef.current || entry.content === savingContentRef.current) return;
+    savedContentRef.current = entry.content;
+    pendingContentRef.current = null;
+    setLocalContent(entry.content);
   }, [entry.content]);
 
   const saveRef = useRef(updateEntryContent);
@@ -67,22 +66,26 @@ export function useEntryState({ entry, isPreview, initialWeatherEnabled }: UseEn
 
   const flushContent = useCallback(async () => {
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    const content = pendingContentRef.current;
-    if (content === null) return;
-    pendingContentRef.current = null;
-    if (content === lastSavedContentRef.current) return;
+    // One at a time: the loop below picks up anything ticked during a save.
+    if (savingContentRef.current !== null) return;
 
-    const previous = lastSavedContentRef.current;
-    lastSavedContentRef.current = content;
-    try {
-      await saveRef.current(entry.id, content);
-    } catch (error) {
-      logger.error('useEntryState', 'failed to save inline content edit:', error);
-      toast.error(getErrorMessage(error, "Couldn't save that change. Please try again."));
-      // Put back what's really saved, unless something newer is on screen.
-      if (lastSavedContentRef.current === content) {
-        lastSavedContentRef.current = previous;
-        if (pendingContentRef.current === null) setLocalContent(previous);
+    while (pendingContentRef.current !== null) {
+      const content = pendingContentRef.current;
+      pendingContentRef.current = null;
+      if (content === savedContentRef.current) continue;
+
+      savingContentRef.current = content;
+      try {
+        await saveRef.current(entry.id, content, savedContentRef.current);
+        savedContentRef.current = content;
+      } catch (error) {
+        logger.error('useEntryState', 'failed to save inline content edit:', error);
+        toast.error(getErrorMessage(error, "Couldn't save that change. Please try again."));
+        if (error instanceof EntryChangedError) pendingContentRef.current = null;
+        // Put back what's really saved, unless something newer is on screen.
+        if (pendingContentRef.current === null) setLocalContent(savedContentRef.current);
+      } finally {
+        savingContentRef.current = null;
       }
     }
   }, [entry.id]);
@@ -123,8 +126,8 @@ export function useEntryState({ entry, isPreview, initialWeatherEnabled }: UseEn
     pendingContentRef.current = null;
     await deleteEntry(entry.id);
     trackEvent('entry_deleted');
-    if (userId) void removeUnusedImages(entry, [...entries, ...drafts], userId);
-  }, [deleteEntry, entry, entries, drafts, userId]);
+    if (userId) void removeUnusedImages(entry, userId);
+  }, [deleteEntry, entry, userId]);
   const handleAddComment = useCallback(
     (content: string) => addCommentToEntry(entry.id, content),
     [addCommentToEntry, entry.id],

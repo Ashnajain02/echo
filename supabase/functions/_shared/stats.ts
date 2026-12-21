@@ -29,15 +29,16 @@ export interface StatsCompletion {
   completed_date: string;
 }
 
-function countBy(values: (string | null)[]): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const value of values) if (value) counts[value] = (counts[value] ?? 0) + 1;
+/** A Map, because names come from users and an object treats some (like "constructor") specially. */
+function countBy(values: (string | null)[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const value of values) if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
   return counts;
 }
 
 /** The most common value. Ties go to the one counted first. */
-function getTop(counts: Record<string, number>): [string, number] | null {
-  return Object.entries(counts).sort(([, a], [, b]) => b - a)[0] ?? null;
+function getTop(counts: Map<string, number>): [string, number] | null {
+  return [...counts].sort(([, a], [, b]) => b - a)[0] ?? null;
 }
 
 function formatHour(hour: number): string {
@@ -115,13 +116,13 @@ export function computeStats(
     timePatterns: {
       favoriteHour: favoriteHour && { hour: favoriteHour[0], count: favoriteHour[1] },
       favoriteDay: favoriteDay && { day: favoriteDay[0], count: favoriteDay[1] },
-      dayDistribution: DAY_NAMES.map((day) => ({ day, entries: dayCounts[day] ?? 0 })),
+      dayDistribution: DAY_NAMES.map((day) => ({ day, entries: dayCounts.get(day) ?? 0 })),
     },
     mood: {
       current: entries[0].mood || null,
       mostFrequent: topMood && { mood: topMood[0], count: topMood[1] },
       mostFrequentThisMonth: topMoodThisMonth && { mood: topMoodThisMonth[0], count: topMoodThisMonth[1] },
-      distribution: moods,
+      distribution: Object.fromEntries(moods),
     },
     music: {
       recentSong: recentSong
@@ -135,7 +136,7 @@ export function computeStats(
       topArtist: topArtist && { artist: topArtist[0], count: topArtist[1] },
       entriesWithSongs: withSongs.length,
       entriesWithoutSongs: entries.length - withSongs.length,
-      uniqueArtists: Object.keys(artists).length,
+      uniqueArtists: artists.size,
     },
     weather: {
       mostCommonCondition: topCondition && { condition: topCondition[0], count: topCondition[1] },
@@ -143,7 +144,7 @@ export function computeStats(
         ? +(temperatures.reduce((sum, t) => sum + t, 0) / temperatures.length).toFixed(1)
         : null,
       mostCommonLocation: topLocation && { location: topLocation[0], count: topLocation[1] },
-      distribution: conditions,
+      distribution: Object.fromEntries(conditions),
     },
     writing: {
       // Entry text is encrypted, so words and tasks can't be counted here. These

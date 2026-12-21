@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -31,6 +31,15 @@ export const UpdatePasswordForm: React.FC<UpdatePasswordFormProps> = ({
   const [updateSuccess, setUpdateSuccess] = useState(false);
   const { updatePassword } = useAuth();
 
+  // The recovery link already signed them in, so this continues to the app.
+  const continueRef = useRef(onBackToSignIn);
+  continueRef.current = onBackToSignIn;
+  useEffect(() => {
+    if (!updateSuccess) return;
+    const timer = setTimeout(() => continueRef.current(), 3000);
+    return () => clearTimeout(timer);
+  }, [updateSuccess]);
+
   const form = useForm<UpdatePasswordValues>({
     resolver: zodResolver(updatePasswordSchema),
     defaultValues: {
@@ -45,11 +54,6 @@ export const UpdatePasswordForm: React.FC<UpdatePasswordFormProps> = ({
       await updatePassword(values.password);
       setUpdateSuccess(true);
       form.reset();
-      
-      // The recovery link already signed them in, so this continues to the app.
-      setTimeout(() => {
-        onBackToSignIn();
-      }, 3000);
     } catch {
       // updatePassword already showed what went wrong.
     } finally {

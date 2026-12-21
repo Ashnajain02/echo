@@ -18,9 +18,11 @@ type SignInValues = z.infer<typeof signInSchema>;
 
 interface SignInFormProps {
   onForgotPassword: () => void;
+  /** Where to go after signing in with Google. */
+  destination?: string;
 }
 
-export const SignInForm: React.FC<SignInFormProps> = ({ onForgotPassword }) => {
+export const SignInForm: React.FC<SignInFormProps> = ({ onForgotPassword, destination }) => {
   const [isLoading, setIsLoading] = useState(false);
   const { signIn } = useAuth();
 
@@ -45,7 +47,7 @@ export const SignInForm: React.FC<SignInFormProps> = ({ onForgotPassword }) => {
 
   return (
     <div className="space-y-4">
-      <GoogleAuthButton />
+      <GoogleAuthButton destination={destination} />
       
       <div className="relative">
         <div className="absolute inset-0 flex items-center">

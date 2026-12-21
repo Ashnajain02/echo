@@ -15,9 +15,5 @@ verify_jwt = false
 [functions.itunes-search]
 verify_jwt = false
 
-[functions.auth-test]
-verify_jwt = false
-
-
 [functions.journal-info]
 verify_jwt = false

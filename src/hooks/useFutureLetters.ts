@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   fetchAttachedLetters,
   fetchDueLetters,
+  fetchLettersWithoutEntry,
   markLetterOpened,
   processPendingFutureLetters,
   saveLetterReply,
@@ -170,6 +171,27 @@ export function useEntryFutureLetters(entryId: string | undefined) {
   return { letters, openLetter, saveReply };
 }
 
+/** Opened letters whose entry was deleted, so there's no entry left to show them in. */
+export function useLettersWithoutEntry() {
+  const { authState } = useAuth();
+  const userId = authState.user?.id;
+  const { openLetter, saveReply } = useLetterMutations(userId);
+  const queryClient = useQueryClient();
+  const queryKey = ['future-letters-without-entry', userId];
+
+  const { data: letters = NO_LETTERS } = useQuery({
+    queryKey,
+    queryFn: () => fetchLettersWithoutEntry(userId as string),
+    enabled: !!userId,
+  });
+
+  const saveReplyAndRefresh = async (letter: FutureLetter, reply: string) => {
+    await saveReply(letter, reply);
+    await queryClient.invalidateQueries({ queryKey });
+  };
+  return { letters, openLetter, saveReply: saveReplyAndRefresh };
+}
+
 /**
  * Sends the sealed letters in an entry that has just been saved, then marks
  * them as sent in the entry's text. Never throws: the entry itself is already
@@ -193,7 +215,7 @@ export function useSendPendingLetters() {
       if (created.length > 0) {
         created.forEach(() => trackEvent('future_letter_created'));
         void queryClient.invalidateQueries({ queryKey: attachedKey(userId) });
-        await updateEntry({ ...entry, content });
+        await updateEntry({ ...entry, content }, entry);
       }
     } catch (error) {
       logger.error('useFutureLetters', 'failed to send letters:', error);

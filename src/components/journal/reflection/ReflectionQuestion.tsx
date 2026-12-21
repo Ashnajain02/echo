@@ -62,16 +62,18 @@ const ReflectionQuestion: React.FC<ReflectionQuestionProps> = ({
             <RefreshCcw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
           </Button>
         )}
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={onClose}
-          className="h-8 w-8 p-0"
-          title="Close"
-          aria-label="Close reflection"
-        >
-          <X className="h-4 w-4" />
-        </Button>
+        {isEditing && (
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={onClose}
+            className="h-8 w-8 p-0"
+            title="Close"
+            aria-label="Close reflection"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        )}
       </div>
     </div>
   );

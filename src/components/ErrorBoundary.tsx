@@ -54,6 +54,10 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 }
 
+/** A page file that couldn't be downloaded. React remembers the failure, so only a reload helps. */
+const isLoadError = (error: Error) =>
+  /dynamically imported module|module script failed|Unable to preload/i.test(error.message);
+
 interface DefaultErrorFallbackProps {
   error: Error;
   reset: () => void;
@@ -69,14 +73,14 @@ const DefaultErrorFallback: React.FC<DefaultErrorFallbackProps> = ({ error, rese
         This page hit a snag.
       </h2>
       <p className="font-display italic text-muted-foreground/80 mb-6 leading-relaxed">
-        {error.message || 'An unexpected error occurred.'}
+        {isLoadError(error) ? 'Echo may have been updated. Reload the page to continue.' : 'Something went wrong. Please try again.'}
       </p>
       <div className="flex items-center justify-center gap-4">
         <button
-          onClick={reset}
+          onClick={isLoadError(error) ? () => window.location.reload() : reset}
           className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-full px-6 py-2 text-sm transition-colors"
         >
-          Try again
+          {isLoadError(error) ? 'Reload' : 'Try again'}
         </button>
         <button
           onClick={() => window.location.assign('/')}

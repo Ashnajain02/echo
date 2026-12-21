@@ -89,7 +89,12 @@ export const getLocationNameFromCoordinates = async (lat: number, lon: number): 
  * Fetch weather data for the given coordinates
  * Fetches weather and location name in parallel for better performance
  */
-export const getWeatherForLocation = async (lat: number, lon: number): Promise<WeatherData> => {
+export const getWeatherForLocation = async (latitude: number, longitude: number): Promise<WeatherData> => {
+  // About a kilometre. Enough for weather, and other services don't need to know
+  // exactly where someone is.
+  const lat = Number(latitude.toFixed(2));
+  const lon = Number(longitude.toFixed(2));
+
   // Fetch weather and location name in parallel
   const [weatherResult, locationName] = await Promise.all([
     fetch(

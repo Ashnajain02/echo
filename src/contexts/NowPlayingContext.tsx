@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 
 interface NowPlayingValue {
   currentId: string | null;
@@ -12,34 +12,37 @@ const NowPlayingContext = createContext<NowPlayingValue | null>(null);
 export const NowPlayingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const players = useRef<Map<string, () => void>>(new Map());
   const [currentId, setCurrentId] = useState<string | null>(null);
+  const currentIdRef = useRef<string | null>(null);
+
+  const setCurrent = useCallback((id: string | null) => {
+    currentIdRef.current = id;
+    setCurrentId(id);
+  }, []);
+
+  const notifyStopped = useCallback((id: string) => {
+    if (currentIdRef.current === id) setCurrent(null);
+  }, [setCurrent]);
 
   const registerPlayer = useCallback((id: string, stopFn: () => void) => {
     players.current.set(id, stopFn);
     return () => {
       players.current.delete(id);
-      setCurrentId(prev => (prev === id ? null : prev));
+      notifyStopped(id);
     };
-  }, []);
+  }, [notifyStopped]);
 
   const notifyPlaying = useCallback((id: string) => {
-    setCurrentId(prev => {
-      if (prev && prev !== id) {
-        const stop = players.current.get(prev);
-        stop?.();
-      }
-      return id;
-    });
-  }, []);
+    const previous = currentIdRef.current;
+    if (previous && previous !== id) players.current.get(previous)?.();
+    setCurrent(id);
+  }, [setCurrent]);
 
-  const notifyStopped = useCallback((id: string) => {
-    setCurrentId(prev => (prev === id ? null : prev));
-  }, []);
-
-  return (
-    <NowPlayingContext.Provider value={{ currentId, registerPlayer, notifyPlaying, notifyStopped }}>
-      {children}
-    </NowPlayingContext.Provider>
+  const value = useMemo(
+    () => ({ currentId, registerPlayer, notifyPlaying, notifyStopped }),
+    [currentId, registerPlayer, notifyPlaying, notifyStopped],
   );
+
+  return <NowPlayingContext.Provider value={value}>{children}</NowPlayingContext.Provider>;
 };
 
 const NOOP_VALUE: NowPlayingValue = {

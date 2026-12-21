@@ -2,6 +2,7 @@
 // `supabase gen types` only regenerates `./types.ts`.
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
+import { fetchWithTimeout } from '@/lib/fetchWithTimeout';
 
 // Project URL + publishable (anon) key. These are *intentionally public* —
 // they're shipped to the browser and rate-limited / RLS-protected server-side.
@@ -14,11 +15,16 @@ const FALLBACK_URL = 'https://veorhexddrwlwxtkuycb.supabase.co';
 const FALLBACK_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZlb3JoZXhkZHJ3bHd4dGt1eWNiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDYxMzM4NzUsImV4cCI6MjA2MTcwOTg3NX0.oXmev5TAFTvRC76BdsXgse3nra15fcxuJl2T610_K7o';
 
-export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? FALLBACK_URL;
+export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || FALLBACK_URL;
 const SUPABASE_ANON_KEY =
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
-  import.meta.env.VITE_SUPABASE_ANON_KEY ??
-  FALLBACK_ANON_KEY;
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  // Production's key is no use to another project.
+  (SUPABASE_URL === FALLBACK_URL ? FALLBACK_ANON_KEY : '');
+
+if (!SUPABASE_ANON_KEY) {
+  throw new Error('VITE_SUPABASE_PUBLISHABLE_KEY is empty. Set it in .env.local (see .env.example).');
+}
 
 if (import.meta.env.DEV && SUPABASE_URL === FALLBACK_URL) {
   console.warn(
@@ -33,4 +39,6 @@ export const OPENED_FROM_RECOVERY_LINK =
   new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery' &&
   window.location.hash.includes('access_token=');
 
-export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_ANON_KEY);
+export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  global: { fetch: fetchWithTimeout },
+});

@@ -23,7 +23,7 @@ const JournalEditor: React.FC<JournalEditorProps> = ({ initialDraft, onComplete 
     publishDraft,
     autoSaveDraft,
     lastAutoSave,
-    autoSaveFailed,
+    autoSaveError,
     resetAutoSaveStatus,
   } = useDrafts();
 
@@ -64,7 +64,7 @@ const JournalEditor: React.FC<JournalEditorProps> = ({ initialDraft, onComplete 
       onSaveAndClose={handleSaveAndClose}
       onAutoSave={autoSaveDraft}
       lastAutoSave={lastAutoSave}
-      autoSaveFailed={autoSaveFailed}
+      autoSaveError={autoSaveError}
     />
   );
 };

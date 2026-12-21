@@ -52,7 +52,7 @@ const TrackClipPlayer: React.FC<TrackClipPlayerProps> = ({
   }, [isPlaying, position, clipStartSeconds, clipDuration]);
 
   const handleToggle = () => {
-    if (isPlaying) {
+    if (isPlaying || isLoading) {
       pause();
       notifyStopped(playerId);
       onPlayStateChange?.(false);
@@ -82,8 +82,7 @@ const TrackClipPlayer: React.FC<TrackClipPlayerProps> = ({
           {isPlayable && (
             <button
               onClick={handleToggle}
-              disabled={isLoading}
-              aria-label={`${isPlaying ? 'Pause' : 'Play'} ${track.name}`}
+              aria-label={`${isPlaying || isLoading ? 'Pause' : 'Play'} ${track.name}`}
               className="h-7 w-7 flex items-center justify-center rounded-full bg-foreground/10 hover:bg-foreground/20 transition-colors shrink-0"
             >
               {isLoading ? (

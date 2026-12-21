@@ -107,7 +107,7 @@ const WeatherDisplay: React.FC<WeatherDisplayProps> = ({
           onClick={onRefresh}
           variant="ghost"
           size="icon"
-          className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+          className="h-6 w-6 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100 transition-opacity"
         >
           <RefreshCw className="h-3 w-3" />
           <span className="sr-only">Refresh weather</span>

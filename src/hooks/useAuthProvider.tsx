@@ -193,6 +193,9 @@ export const useAuthProvider = () => {
       // Whatever the server said, this device is signed out.
       forceClearSupabaseAuthStorage();
       clearUserData();
+      // The SIGNED_OUT event does this too, but it never comes if the server
+      // didn't answer.
+      resetAnalyticsIdentity();
       setAuthReady(false);
       setAuthState({ session: null, user: null, loading: false });
     }
@@ -209,11 +212,18 @@ export const useAuthProvider = () => {
     }
   };
 
+  /** After a password change, a session someone else may hold shouldn't keep working. */
+  const signOutOtherDevices = async () => {
+    const { error } = await supabase.auth.signOut({ scope: 'others' });
+    if (error) logger.warn('useAuthProvider', 'failed to sign out other devices:', error);
+  };
+
   /** Sets a new password for the user a recovery link signed in. */
   const updatePassword = async (password: string) => {
     try {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
+      await signOutOtherDevices();
     } catch (error) {
       toastFailure('Error', error, 'Failed to update password');
       throw error;
@@ -244,6 +254,7 @@ export const useAuthProvider = () => {
 
       const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
       if (updateError) throw updateError;
+      await signOutOtherDevices();
     } catch (error) {
       toastFailure('Error', error, 'Failed to change password');
       throw error;

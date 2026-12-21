@@ -82,7 +82,7 @@ export const HabitItem: React.FC<HabitItemProps> = ({
       >
         {name}
       </label>
-      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-within:opacity-100 transition-opacity">
         <Button
           size="icon"
           variant="ghost"

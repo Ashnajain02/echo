@@ -5,27 +5,29 @@ import ScrollEntry from '@/components/shared/ScrollEntry';
 import EntriesLoadError from '@/components/shared/EntriesLoadError';
 import Layout from '@/components/Layout';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { getLocalDate, parseDate } from '@/utils/dateUtils';
+import { useToday } from '@/hooks/useToday';
+import { parseDate } from '@/utils/dateUtils';
 
 const Memories: React.FC = () => {
   const isMobile = useIsMobile();
   const { getRandomEntries, entries, isLoading, loadFailed, retryLoad } = useJournal();
 
+  const today = useToday();
+
   // "On this day" entries — same month/day, different years
   const onThisDayEntries = useMemo(() => {
-    const now = new Date();
+    const now = parseDate(today);
     const month = now.getMonth();
     const day = now.getDate();
-    const todayDate = getLocalDate();
 
     return entries
       .filter((e) => {
-        if (e.date === todayDate) return false;
+        if (e.date === today) return false;
         const d = parseDate(e.timestamp || e.date);
         return d.getMonth() === month && d.getDate() === day;
       })
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-  }, [entries]);
+  }, [entries, today]);
 
   const hasOnThisDay = onThisDayEntries.length > 0;
 

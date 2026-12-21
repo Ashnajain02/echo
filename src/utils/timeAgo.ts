@@ -1,4 +1,4 @@
-import { intervalToDuration } from 'date-fns';
+import { intervalToDuration, isSameDay } from 'date-fns';
 
 /**
  * Formats a date into a human-readable "time ago" string using the two largest units.
@@ -7,26 +7,17 @@ import { intervalToDuration } from 'date-fns';
 export function formatTimeAgo(date: string | Date): string {
   const target = typeof date === 'string' ? new Date(date) : date;
   const now = new Date();
+  const { years = 0, months = 0, days = 0 } = intervalToDuration({ start: target, end: now });
 
-  const duration = intervalToDuration({ start: target, end: now });
-
-  const parts: string[] = [];
-
-  if (duration.years && duration.years > 0) {
-    parts.push(`${duration.years} ${duration.years === 1 ? 'year' : 'years'}`);
-  }
-  if (duration.months && duration.months > 0) {
-    parts.push(`${duration.months} ${duration.months === 1 ? 'month' : 'months'}`);
-  }
-  if (duration.weeks && duration.weeks > 0) {
-    parts.push(`${duration.weeks} ${duration.weeks === 1 ? 'week' : 'weeks'}`);
-  }
-  if (duration.days && duration.days > 0) {
-    parts.push(`${duration.days} ${duration.days === 1 ? 'day' : 'days'}`);
-  }
+  const parts = [
+    [years, 'year'],
+    [months, 'month'],
+    [Math.floor(days / 7), 'week'],
+    [days % 7, 'day'],
+  ].flatMap(([count, unit]) => (Number(count) > 0 ? [`${count} ${unit}${count === 1 ? '' : 's'}`] : []));
 
   if (parts.length === 0) {
-    return 'today';
+    return target < now && !isSameDay(target, now) ? 'yesterday' : 'today';
   }
 
   // Take the two largest units for a natural feel

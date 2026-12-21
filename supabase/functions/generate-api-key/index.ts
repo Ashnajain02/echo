@@ -32,15 +32,13 @@ serve(async (req) => {
 
     // One statement, so the old key keeps working if saving the new one fails.
     const rawKey = generateToken();
-    const now = new Date().toISOString();
     const { error } = await admin.from("api_keys").upsert(
       {
         user_id: user.id,
         key_hash: await sha256Hex(rawKey),
-        created_at: now,
+        created_at: new Date().toISOString(),
         last_used_at: null,
-        rate_limit_count: 0,
-        rate_limit_reset_at: now,
+        // The hourly count is left alone, or a new key would get around the limit.
       },
       { onConflict: "user_id" },
     );

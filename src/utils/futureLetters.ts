@@ -7,11 +7,12 @@
  * content (see @/utils/encryption) — same trust level as an entry itself.
  */
 import { addMonths } from 'date-fns';
+import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { encryptText, decryptText } from '@/utils/encryption';
 import type { FutureLetter, FutureLetterKind } from '@/types';
 import type { Database } from '@/integrations/supabase/types';
-import { assertRowUpdated, fetchAllRows } from '@/utils/supabaseRows';
+import { fetchAllRows } from '@/utils/supabaseRows';
 import { logger } from '@/lib/logger';
 
 type FutureLetterRow = Database['public']['Tables']['future_letters']['Row'];
@@ -58,13 +59,19 @@ async function decryptRow(row: FutureLetterRow, userId: string): Promise<FutureL
   return mapRow(row, message, reply);
 }
 
-/** Decrypts rows, leaving out (but logging) any that can't be unlocked. */
+/** Decrypts rows, leaving out any that can't be unlocked, and says so. */
 async function decryptRows(rows: FutureLetterRow[], userId: string): Promise<FutureLetter[]> {
   const results = await Promise.allSettled(rows.map((row) => decryptRow(row, userId)));
+  if (results.some((result) => result.status === 'rejected')) {
+    toast.error("Some letters couldn't be opened. They're still saved. Reload the page to try again.", { id: 'locked-letters' });
+  }
   return results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
 }
 
 const UNIQUE_VIOLATION = '23505';
+
+/** The id belongs to a letter from another entry. */
+class LetterIdTakenError extends Error {}
 
 /**
  * Creates a sealed letter. `id` is chosen by the caller and stays the same on
@@ -90,7 +97,18 @@ export async function createFutureLetter(params: {
     message_encrypted: await encryptText(message, userId),
     deliver_at: deliverAt,
   });
-  if (error && error.code !== UNIQUE_VIOLATION) throw error;
+  if (error?.code === UNIQUE_VIOLATION) {
+    // Either an earlier try that worked, or a letter copied from another entry.
+    const { data: existing, error: readError } = await supabase
+      .from('future_letters')
+      .select('source_entry_id')
+      .eq('id', id)
+      .maybeSingle();
+    if (readError) throw readError;
+    if (existing?.source_entry_id !== sourceEntryId) throw new LetterIdTakenError();
+  } else if (error) {
+    throw error;
+  }
 
   return { id, sourceEntryId, kind, message, deliverAt, createdAt: Date.now() };
 }
@@ -140,6 +158,22 @@ export async function fetchAttachedLetters(userId: string): Promise<FutureLetter
   }
 }
 
+/** Opened letters whose entry was deleted, newest first. No entry shows these. */
+export async function fetchLettersWithoutEntry(userId: string): Promise<FutureLetter[]> {
+  const rows = await fetchAllRows((from, to) =>
+    supabase
+      .from('future_letters')
+      .select('*')
+      .eq('user_id', userId)
+      .is('source_entry_id', null)
+      .not('opened_at', 'is', null)
+      .order('opened_at', { ascending: false })
+      .order('id')
+      .range(from, to),
+  );
+  return decryptRows(rows, userId);
+}
+
 /**
  * Writes throw too — the callers apply the change optimistically and need to
  * know to roll back. `user_id` is matched alongside `id` so a mismatched
@@ -168,13 +202,28 @@ export async function saveLetterReply(letterId: string, reply: string, userId: s
     .update({ reply_encrypted: replyEncrypted, replied_at: new Date().toISOString() })
     .eq('id', letterId)
     .eq('user_id', userId)
+    // Never overwrite a reply saved on another device.
+    .is('replied_at', null)
     .select('id');
 
   if (error) {
     logger.error('futureLetters', 'failed to save letter reply:', error);
     throw error;
   }
-  assertRowUpdated(data, 'This letter no longer exists, so your reply was not saved.');
+  if (data.length > 0) return;
+
+  const { data: existing, error: readError } = await supabase
+    .from('future_letters')
+    .select('reply_encrypted')
+    .eq('id', letterId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (readError) throw readError;
+  if (!existing?.reply_encrypted) throw new Error('This letter no longer exists, so your reply was not saved.');
+  // The same reply means an earlier try worked and its answer was lost.
+  if (await decryptText(existing.reply_encrypted, userId) !== reply) {
+    throw new Error('You already replied to this letter somewhere else. Copy this reply, then reload the page to see the other one.');
+  }
 }
 
 /** A repeatable id for a letter sealed before letters were given ids (see futureLetterNode.ts). */
@@ -236,7 +285,14 @@ export async function processPendingFutureLetters(
       }
       usedIds.add(id);
 
-      created.push(await createFutureLetter({ id, userId, sourceEntryId, kind, message }));
+      try {
+        created.push(await createFutureLetter({ id, userId, sourceEntryId, kind, message }));
+      } catch (error) {
+        if (!(error instanceof LetterIdTakenError)) throw error;
+        id = await deriveLetterId(sourceEntryId, id, String(index), message);
+        created.push(await createFutureLetter({ id, userId, sourceEntryId, kind, message }));
+      }
+      usedIds.add(id);
       chip.setAttribute('data-created', 'true');
       chip.setAttribute('data-letter-id', id);
       chip.removeAttribute('data-message');

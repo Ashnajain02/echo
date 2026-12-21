@@ -2,6 +2,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { logger } from '@/lib/logger';
 import { Button } from '@/components/ui/button';
 import { UserRound, LogOut } from 'lucide-react';
 
@@ -13,8 +14,7 @@ export const AuthButtons: React.FC = () => {
     try {
       await signOut();
     } catch (error) {
-      console.error('Error signing out:', error);
-      // The error is already handled in the AuthContext
+      logger.error('AuthButtons', 'failed to sign out:', error);
     }
   };
 

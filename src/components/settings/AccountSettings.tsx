@@ -6,6 +6,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
 import { MapPin, Clock } from 'lucide-react';
+import { mergeVisits } from '@/utils/visits';
 import { formatDateTimeStamp } from '@/utils/dateUtils';
 import { ChangePasswordForm } from '@/components/settings/ChangePasswordForm';
 
@@ -19,7 +20,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ user }) => {
   const hasPassword = user.app_metadata?.provider === 'email'
     || (user.app_metadata?.providers as string[] | undefined)?.includes('email');
 
-  const { data: profile, isLoading } = useQuery({
+  const { data: profile, isLoading, isError: profileFailed } = useQuery({
     queryKey: ['profile', user.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -33,7 +34,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ user }) => {
     }
   });
 
-  const { data: visitLogs, isLoading: logsLoading } = useQuery({
+  const { data: visitLogs, isLoading: logsLoading, isError: logsFailed } = useQuery({
     queryKey: ['visit_logs', user.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -44,7 +45,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ user }) => {
         .limit(100);
       
       if (error) throw error;
-      return data;
+      return mergeVisits(data);
     }
   });
 
@@ -66,12 +67,12 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ user }) => {
             
             <div className="flex items-center justify-between rounded-md border p-3 text-sm">
               <div className="font-medium">First Name</div>
-              <div>{isLoading ? "Loading..." : profile?.first_name || "Not set"}</div>
+              <div>{isLoading ? "Loading..." : profileFailed ? "Couldn't load" : profile?.first_name || "Not set"}</div>
             </div>
             
             <div className="flex items-center justify-between rounded-md border p-3 text-sm">
               <div className="font-medium">Last Name</div>
-              <div>{isLoading ? "Loading..." : profile?.last_name || "Not set"}</div>
+              <div>{isLoading ? "Loading..." : profileFailed ? "Couldn't load" : profile?.last_name || "Not set"}</div>
             </div>
           </div>
         </CardContent>
@@ -102,6 +103,8 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ user }) => {
         <CardContent>
           {logsLoading ? (
             <p className="text-sm text-muted-foreground">Loading...</p>
+          ) : logsFailed ? (
+            <p className="text-sm text-muted-foreground">Couldn't load your visits. Reload the page to try again.</p>
           ) : !visitLogs?.length ? (
             <p className="text-sm text-muted-foreground">No visits logged yet.</p>
           ) : (

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react';
+import React, { lazy, Suspense, useRef, useState } from 'react';
 import { useJournal } from '@/contexts/JournalContext';
 import Layout from '@/components/Layout';
 import LandingPage from '@/components/landing/LandingPage';
@@ -32,27 +32,39 @@ const EditorFallback = () => (
   </div>
 );
 
-const Index = () => {
-  const { authState } = useAuth();
+const SignedInHome = () => {
   const isMobile = useIsMobile();
   const [isWriting, setIsWriting] = useState(false);
   const [editingDraft, setEditingDraft] = useState<JournalEntry | null>(null);
 
   const { isLoading } = useJournal();
 
-  const { drafts, deleteDraft } = useDrafts();
+  const { drafts, deleteDraft, refreshDraft } = useDrafts();
 
   const handleCreateNewEntry = () => {
     setEditingDraft(null);
     setIsWriting(true);
   };
 
-  const handleEditDraft = (draftId: string) => {
-    const draft = drafts.find(d => d.id === draftId);
-    if (draft) {
-      setEditingDraft(draft);
-      setIsWriting(true);
+  const isWritingRef = useRef(isWriting);
+  isWritingRef.current = isWriting;
+
+  const handleEditDraft = async (draft: JournalEntry) => {
+    let newest: JournalEntry | null = draft;
+    try {
+      newest = await refreshDraft(draft);
+    } catch (error) {
+      // Open what's here. If it's out of date, saving it will be refused.
+      logger.warn('Index', 'failed to refresh draft:', error);
     }
+    if (!newest) {
+      toast.info('That draft was published or deleted somewhere else.');
+      return;
+    }
+    // They started something else while this was loading.
+    if (isWritingRef.current) return;
+    setEditingDraft(newest);
+    setIsWriting(true);
   };
 
   const handleFinishWriting = () => {
@@ -61,6 +73,7 @@ const Index = () => {
   };
 
   const handleDeleteDraft = async (draft: JournalEntry) => {
+    if (!window.confirm('Delete this draft? This cannot be undone.')) return;
     try {
       await deleteDraft(draft);
     } catch (error) {
@@ -68,22 +81,6 @@ const Index = () => {
       toast.error("Couldn't delete that draft. Please try again.");
     }
   };
-
-  // Checked first: until the session is restored there's no user yet, and the
-  // landing page would flash for people who are signed in.
-  if (authState.loading) {
-    return (
-      <Layout>
-        <div className="flex justify-center items-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
-      </Layout>
-    );
-  }
-
-  if (!authState.user) {
-    return <LandingPage />;
-  }
 
   if (isWriting) {
     return (
@@ -153,7 +150,7 @@ const Index = () => {
                       <button
                         type="button"
                         className="min-w-0 flex-1 pl-3 py-2 text-left"
-                        onClick={() => handleEditDraft(draft.id)}
+                        onClick={() => handleEditDraft(draft)}
                       >
                         <span className="block text-sm truncate">{preview || 'Empty draft'}</span>
                         <span className="block text-xs text-muted-foreground">{draft.date}</span>
@@ -186,6 +183,29 @@ const Index = () => {
       </div>
     </Layout>
   );
+};
+
+const Index = () => {
+  const { authState } = useAuth();
+
+  // Checked first: until the session is restored there's no user yet, and the
+  // landing page would flash for people who are signed in.
+  if (authState.loading) {
+    return (
+      <Layout>
+        <div className="flex justify-center items-center py-20">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      </Layout>
+    );
+  }
+
+  if (!authState.user) {
+    return <LandingPage />;
+  }
+
+  // The key starts over for a different user, who mustn't see an open draft.
+  return <SignedInHome key={authState.user.id} />;
 };
 
 export default Index;

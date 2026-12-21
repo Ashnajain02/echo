@@ -90,13 +90,6 @@ export default {
       animation: {
         'fade-in': 'fade-in 0.5s ease-out',
       },
-      typography: {
-        DEFAULT: {
-          css: {
-            maxWidth: '65ch',
-          },
-        },
-      },
       transitionDuration: {
         '3000': '3000ms',
       },

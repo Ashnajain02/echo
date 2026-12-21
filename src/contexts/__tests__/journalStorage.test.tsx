@@ -6,6 +6,8 @@ import { decryptJournalEntry, decryptText, encryptJournalEntry, encryptText } fr
 import { DraftsProvider, useDrafts } from '@/contexts/DraftsContext';
 import { JournalProvider, useJournal } from '@/contexts/JournalContext';
 import JournalEditor from '@/components/JournalEditor';
+import JournalEditorInline from '@/components/journal/JournalEditorInline';
+import { EntryChangedError } from '@/lib/errors';
 import type { JournalEntry } from '@/types';
 
 vi.mock('@/integrations/supabase/client', () => import('@/test/fakeSupabase'));
@@ -36,6 +38,12 @@ async function addRow(id: string, values: Record<string, unknown> = {}, content 
 }
 const readRow = (index = 0) =>
   decryptJournalEntry({ content: db.journal_entries[index].entry_text as string, comments: [] }, 'u1');
+
+/** Another device saves this row. */
+async function saveElsewhere(content: string, values: Record<string, unknown> = {}) {
+  const { content: entry_text } = await encryptJournalEntry({ content, comments: [] }, 'u1');
+  Object.assign(db.journal_entries[0], { entry_text, updated_at: '2026-06-01T00:00:00.123456+00:00', ...values });
+}
 
 let journal: ReturnType<typeof useJournal>;
 let drafts: ReturnType<typeof useDrafts>;
@@ -164,6 +172,111 @@ describe('drafts', () => {
   });
 });
 
+describe('drafts open in two places', () => {
+  const openDraft = async () => {
+    await addRow('d1');
+    await open();
+    await waitFor(() => expect(drafts.drafts).toHaveLength(1));
+    return drafts.drafts[0];
+  };
+
+  it('does not overwrite newer text, by saving or publishing', async () => {
+    const draft = await openDraft();
+    await saveElsewhere('<p>newer</p>');
+    await act(async () => {
+      await expect(drafts.saveDraft({ ...draft, content: '<p>old</p>' })).rejects.toThrow(EntryChangedError);
+      await expect(drafts.publishDraft({ ...draft, content: '<p>old</p>' }, journal.addEntry)).rejects.toThrow(EntryChangedError);
+    });
+    expect((await readRow()).content).toBe('<p>newer</p>');
+    expect(db.journal_entries[0].status).toBe('draft');
+  });
+
+  it('does not overwrite an entry that was published elsewhere', async () => {
+    const draft = await openDraft();
+    await saveElsewhere('<p>final</p>', { status: 'published' });
+    await act(async () => {
+      await expect(drafts.publishDraft({ ...draft, content: '<p>old</p>' }, journal.addEntry)).rejects.toThrow('already published');
+    });
+    expect((await readRow()).content).toBe('<p>final</p>');
+  });
+
+  it('opens the newest version, and can then save it', async () => {
+    const draft = await openDraft();
+    await saveElsewhere('<p>newer</p>');
+    let fresh: JournalEntry | null = null;
+    await act(async () => { fresh = await drafts.refreshDraft(draft); });
+    expect(fresh).toMatchObject({ content: '<p>newer</p>' });
+    await act(async () => { await drafts.saveDraft({ ...fresh!, content: '<p>newest</p>' }); });
+    expect((await readRow()).content).toBe('<p>newest</p>');
+
+    db.journal_entries = [];
+    await act(async () => { fresh = await drafts.refreshDraft(draft); });
+    expect(fresh).toBeNull();
+    expect(drafts.drafts).toHaveLength(0);
+  });
+
+  it('saves a draft that was cleared', async () => {
+    const draft = await openDraft();
+    await act(async () => { await drafts.saveDraft({ ...draft, content: '' }); });
+    expect((await readRow()).content).toBe('');
+  });
+
+  it('saves nothing when a draft is only opened', async () => {
+    await addRow('d1');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await open();
+      await waitFor(() => expect(drafts.drafts).toHaveLength(1));
+      cleanup();
+      await open(<JournalEditor initialDraft={drafts.drafts[0]} onComplete={vi.fn()} />);
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(screen.getByLabelText('Entry')).toHaveValue('<p>precious</p>');
+      expect(db.journal_entries[0].updated_at).toBe(TIME);
+      type('<p>changed</p>');
+      await act(() => vi.advanceTimersByTimeAsync(1500));
+      expect((await readRow()).content).toBe('<p>changed</p>');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps trying to auto-save, and saves the newest text', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await open(<JournalEditor onComplete={vi.fn()} />);
+      control.failWrites = true;
+      type('<p>one</p>');
+      await act(() => vi.advanceTimersByTimeAsync(1500));
+      expect(drafts.autoSaveError).toBeTruthy();
+      const leaving = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(leaving);
+      expect(leaving.defaultPrevented).toBe(true);
+
+      control.failWrites = false;
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect((await readRow()).content).toBe('<p>one</p>');
+      expect(drafts.autoSaveError).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps photos when another entry cannot be read', async () => {
+    const photo = '<img src="https://fake.supabase.co/storage/v1/object/sign/journal-images/u1/a.png?token=x">';
+    await addRow('d1', {}, photo);
+    await open();
+    await waitFor(() => expect(drafts.drafts).toHaveLength(1));
+    // Added on another device after this tab loaded.
+    await addRow('e1', {
+      status: 'published', timestamp_started: '2026-01-02T00:00:00Z',
+      entry_text: await encryptText('{"content":"x"}', 'another-user'),
+    });
+    await act(() => drafts.deleteDraft(drafts.drafts[0]));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(storage.removed).toEqual([]);
+  });
+});
+
 describe('published entries', () => {
   const published = { status: 'published' };
 
@@ -238,5 +351,63 @@ describe('published entries', () => {
     await open();
     db.journal_entries = [];
     await expect(journal.updateReflection('e1', 'Q', 'A')).rejects.toThrow();
+  });
+
+  it('does not overwrite newer text from an old tab', async () => {
+    await addRow('e1', published);
+    await open();
+    const stale = journal.entries[0];
+    await saveElsewhere('<p>newer</p>');
+    await act(async () => {
+      await expect(journal.updateEntry({ ...stale, content: '<p>old</p>' }, stale)).rejects.toThrow(EntryChangedError);
+    });
+    expect((await readRow()).content).toBe('<p>newer</p>');
+    expect(journal.entries[0].content).toBe('<p>newer</p>');
+    // Even though the newer text is now loaded, it isn't what this edit started from.
+    await act(async () => {
+      await expect(journal.updateEntryContent('e1', '<p>ticked</p>', '<p>precious</p>')).rejects.toThrow(EntryChangedError);
+      await journal.addCommentToEntry('e1', 'a note');
+    });
+    expect(await readRow()).toMatchObject({ content: '<p>newer</p>', comments: [{ content: 'a note' }] });
+  });
+
+  it('does not overwrite a save that lands between its read and its write', async () => {
+    await addRow('e1', published);
+    await open();
+    let raced = false;
+    control.beforeWrite = async () => {
+      if (raced) return;
+      raced = true;
+      await saveElsewhere('<p>newer</p>');
+    };
+    await act(async () => {
+      await expect(journal.updateEntryContent('e1', '<p>old</p>')).rejects.toThrow(EntryChangedError);
+    });
+    expect((await readRow()).content).toBe('<p>newer</p>');
+  });
+
+  it('keeps an unsaved edit when the editor goes off screen, until cancelled', async () => {
+    await addRow('e1', published);
+    const Page = ({ show }: { show: boolean }) => {
+      const { entries } = useJournal();
+      return show && entries[0] ? <JournalEditorInline entry={entries[0]} onSave={vi.fn()} onCancel={vi.fn()} /> : null;
+    };
+    const page = (show: boolean) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <JournalProvider><DraftsProvider><Probe /><Page show={show} /></DraftsProvider></JournalProvider>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(true));
+    await screen.findByLabelText('Entry');
+    type('<p>unsaved</p>');
+    rerender(page(false));
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+
+    rerender(page(true));
+    expect(await screen.findByLabelText('Entry')).toHaveValue('<p>unsaved</p>');
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(journal.unsavedEdits.size).toBe(0);
   });
 });

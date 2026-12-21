@@ -17,6 +17,16 @@ export function createResponder(methods: string) {
   };
 }
 
+/** The request's JSON body, or an empty object if it isn't a JSON object. */
+export async function readJsonBody(req: Request): Promise<Record<string, unknown>> {
+  try {
+    const body = await req.json();
+    return body && typeof body === "object" ? body : {};
+  } catch {
+    return {};
+  }
+}
+
 /** Reads the caller's token from the Authorization header. */
 export function getBearerToken(req: Request): string {
   return (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
