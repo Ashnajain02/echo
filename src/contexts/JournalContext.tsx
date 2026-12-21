@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useRef, useCallback } from 'react';
-import type { JournalEntry, JournalComment } from '@/types';
+import type { JournalEntry, JournalComment, Mood, MusicTrack, WeatherData } from '@/types';
 import { useAuth } from './AuthContext';
 import { useSerialQueue } from '@/hooks/useSerialQueue';
 import { supabase } from '@/integrations/supabase/client';
@@ -8,13 +8,30 @@ import { encryptJournalEntry, encryptText, decryptJournalEntry, decryptText } fr
 import { mapDbRowToJournalEntry, buildDbPayload } from '@/utils/journalEntryMapper';
 import { assertRowUpdated, fetchAllRows } from '@/utils/supabaseRows';
 import { getLocalDate } from '@/utils/dateUtils';
+import { EntryChangedError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+
+/** What the entry editor holds before it's saved. */
+export interface UnsavedEdit {
+  content: string;
+  mood: Mood;
+  track?: MusicTrack;
+  weather?: WeatherData;
+  /** The entry as it was when editing started. */
+  startedFrom: JournalEntry;
+}
 
 interface JournalContextType {
   entries: JournalEntry[];
   addEntry: (entry: JournalEntry) => Promise<void>;
-  updateEntry: (entry: JournalEntry) => Promise<void>;
-  updateEntryContent: (entryId: string, newContent: string) => Promise<void>;
+  /**
+   * These two throw EntryChangedError, saving nothing, if the entry on the
+   * server isn't the one the change started from.
+   */
+  updateEntry: (entry: JournalEntry, startedFrom?: JournalEntry) => Promise<void>;
+  updateEntryContent: (entryId: string, newContent: string, startedFrom?: string) => Promise<void>;
+  /** Unsaved edits to published entries, by entry id. In memory only. */
+  unsavedEdits: Map<string, UnsavedEdit>;
   /** Saves a reflection, or removes it when both values are null. */
   updateReflection: (entryId: string, question: string | null, answer: string | null) => Promise<void>;
   deleteEntry: (id: string) => Promise<void>;
@@ -32,38 +49,6 @@ const ENTRY_LOCKED = "This entry couldn't be unlocked. Please reload the page be
 const LOCKED_NOTICE = "<p><em>This entry couldn't be unlocked. It's still saved. Please reload the page to try again.</em></p>";
 
 const JournalContext = createContext<JournalContextType | undefined>(undefined);
-
-/**
- * `journal_entries.entry_text` holds content AND comments folded into one
- * encrypted JSON blob (see encryptJournalEntry/decryptJournalEntry) — there
- * is no way to update one without rewriting the whole column. Every write
- * below therefore re-fetches the row fresh and applies its change on top of
- * *that*, instead of trusting whatever this tab last loaded into local
- * state — otherwise an entry edited in one tab (or session) and commented
- * on in another silently loses whichever write lands second, with no
- * warning and no merge. This narrows the window to the gap between this
- * fetch and the write below (an unavoidable read-then-write gap without
- * server-side optimistic-concurrency checks or, better, giving comments
- * their own table+rows so they can't collide with content at all — see the
- * audit notes) rather than the entire lifetime of a tab.
- */
-async function fetchFreshEntryBlob(
-  entryId: string,
-  userId: string,
-): Promise<{ content: string; comments: JournalComment[] }> {
-  const { data, error } = await supabase
-    .from('journal_entries')
-    .select('entry_text')
-    .eq('id', entryId)
-    .single();
-  if (error) throw error;
-
-  const decrypted = await decryptJournalEntry(
-    { content: data.entry_text, comments: [] as JournalComment[] },
-    userId,
-  );
-  return { content: decrypted.content, comments: decrypted.comments ?? [] };
-}
 
 /**
  * Turns a row into an entry. One that can't be decrypted still appears in the
@@ -91,6 +76,26 @@ async function readEntryRow(row: Parameters<typeof mapDbRowToJournalEntry>[0], u
   }
 }
 
+/** The entry as it is on the server right now, with the version a save has to match. */
+async function fetchFreshEntry(entryId: string, userId: string): Promise<{ entry: JournalEntry; version: string | null }> {
+  const { data, error } = await supabase
+    .from('journal_entries')
+    .select('*')
+    .eq('id', entryId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error(ENTRY_GONE);
+
+  const entry = await readEntryRow(data, userId);
+  if (entry.decryptionFailed) throw new Error(ENTRY_LOCKED);
+  return { entry, version: data.updated_at };
+}
+
+/** Whether the parts the entry editor shows are the same in both. */
+const looksTheSame = (a: JournalEntry, b: JournalEntry) =>
+  a.content === b.content && a.mood === b.mood && (a.track?.uri ?? null) === (b.track?.uri ?? null);
+
 export const useJournal = () => {
   const context = useContext(JournalContext);
   if (!context) {
@@ -113,10 +118,34 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
   // Lets the write functions read current entries without being recreated on
   // every change.
   const entriesRef = useRef(entries);
-  entriesRef.current = entries;
+  const applyToEntries = useCallback((change: (current: JournalEntry[]) => JournalEntry[]) => {
+    entriesRef.current = change(entriesRef.current);
+    setEntries(entriesRef.current);
+  }, []);
+  const replaceEntry = useCallback((entry: JournalEntry) => {
+    applyToEntries((current) => current.map((e) => (e.id === entry.id ? entry : e)));
+  }, [applyToEntries]);
+
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+
+  // When this tab last tried to write an entry's text. If the reply to a save
+  // was lost, this is how the next save recognises its own earlier one.
+  const ownWritesRef = useRef(new Set<number>());
+
+  // Edits to published entries that haven't been saved yet, by entry id. Kept
+  // here, in memory only, so they survive the editor leaving the screen.
+  const unsavedEditsRef = useRef(new Map<string, UnsavedEdit>());
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (unsavedEditsRef.current.size > 0) event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
 
   useEffect(() => {
-    setEntries([]);
+    applyToEntries(() => []);
     setLoad({ status: 'done' });
     if (!userId) return;
 
@@ -135,7 +164,11 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
         );
         const loaded = await Promise.all(rows.map((row) => readEntryRow(row, userId)));
         if (cancelled) return;
-        setEntries(loaded);
+        // Keep anything published or changed while this was loading.
+        applyToEntries((current) => [
+          ...current.filter((e) => !loaded.some((l) => l.id === e.id)),
+          ...loaded.map((l) => current.find((e) => e.id === l.id) ?? l),
+        ]);
         setLoad({ userId, status: 'done' });
       } catch (error: unknown) {
         if (cancelled) return;
@@ -146,7 +179,13 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
     loadEntries();
 
     return () => { cancelled = true; };
-  }, [userId, attempt]);
+  }, [userId, attempt, applyToEntries]);
+
+  // Another user must never see these.
+  useEffect(() => () => {
+    unsavedEditsRef.current.clear();
+    ownWritesRef.current.clear();
+  }, [userId]);
 
   const isLoading = !!userId && load.userId !== userId;
   const loadFailed = !!userId && load.userId === userId && load.status === 'failed';
@@ -173,99 +212,104 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
   }, [entries]);
 
   const addEntry = useCallback(async (entry: JournalEntry) => {
-    if (!userId) return;
+    if (!userId || userIdRef.current !== userId) return;
     // Entry is already in DB (inserted by publishDraft) — just update local state.
-    setEntries(prev => {
-      const exists = prev.some(e => e.id === entry.id);
-      return exists
-        ? prev.map(e => e.id === entry.id ? entry : e)
-        : [entry, ...prev];
-    });
-  }, [userId]);
+    applyToEntries((current) => (current.some((e) => e.id === entry.id)
+      ? current.map((e) => (e.id === entry.id ? entry : e))
+      : [entry, ...current]));
+  }, [userId, applyToEntries]);
 
-  const updateEntry = useCallback(async (updatedEntry: JournalEntry) => {
+  /**
+   * Every change to an entry's text goes through here. It applies `change` to
+   * the entry as it is on the server, then saves only if nobody else has saved
+   * in between, so an old tab can't overwrite newer writing. `change` throws
+   * EntryChangedError if what this tab started from is out of date; the newer
+   * entry is then shown, and nothing is saved.
+   */
+  const saveEntry = useCallback(async (
+    entryId: string,
+    change: (fresh: JournalEntry, savedHere: boolean) => Partial<JournalEntry>,
+  ) => {
     if (!userId) throw new Error('Authentication required');
+
+    for (let attemptsLeft = 3; attemptsLeft > 0; attemptsLeft--) {
+      const { entry: fresh, version } = await fetchFreshEntry(entryId, userId);
+      const savedHere = fresh.updatedAt !== undefined && ownWritesRef.current.has(fresh.updatedAt);
+
+      let changes: Partial<JournalEntry>;
+      try {
+        changes = change(fresh, savedHere);
+      } catch (error) {
+        if (error instanceof EntryChangedError) replaceEntry(fresh);
+        throw error;
+      }
+
+      const next = { ...fresh, ...changes };
+      const encrypted = await encryptJournalEntry(next, userId);
+      const now = new Date();
+      if (changes.content !== undefined) ownWritesRef.current.add(now.getTime());
+
+      const update = supabase
+        .from('journal_entries')
+        .update({
+          // A note or a checkbox leaves mood, song and weather alone.
+          ...(changes.mood ? buildDbPayload(next, encrypted.content) : { entry_text: encrypted.content }),
+          updated_at: now.toISOString(),
+        })
+        .eq('id', entryId)
+        .eq('user_id', userId);
+      const { data, error } = await (version === null
+        ? update.is('updated_at', null)
+        : update.eq('updated_at', version)
+      ).select('id');
+      if (error) throw error;
+
+      if (data.length > 0) {
+        replaceEntry({ ...next, updatedAt: now.getTime() });
+        return;
+      }
+      // Someone saved between the read and the write. Look again.
+    }
+    throw new Error("Couldn't save because this entry keeps changing somewhere else. Please try again.");
+  }, [userId, replaceEntry]);
+
+  const updateEntry = useCallback(async (updatedEntry: JournalEntry, startedFrom?: JournalEntry) => {
     if (updatedEntry.decryptionFailed) throw new Error(ENTRY_LOCKED);
+    const base = startedFrom ?? requireEntry(updatedEntry.id);
 
     try {
-      const now = new Date();
-      // Mood/track/weather genuinely come from this editing
-      // session — that's what's being saved. Comments don't: this view
-      // doesn't show or edit them (see JournalEditorInline), so carry
-      // forward whatever is *actually* on the row right now rather than
-      // whatever this session's `updatedEntry.comments` happens to hold
-      // (typically whatever was loaded when editing started) — otherwise
-      // saving an edit here can silently erase a note added elsewhere in
-      // the meantime.
-      const fresh = await fetchFreshEntryBlob(updatedEntry.id, userId);
-      const encryptedEntry = await encryptJournalEntry(
-        { ...updatedEntry, comments: fresh.comments },
-        userId,
-      );
-      const payload = buildDbPayload(updatedEntry, encryptedEntry.content);
-
-      const { data, error } = await supabase
-        .from('journal_entries')
-        .update({ ...payload, updated_at: now.toISOString() })
-        .eq('id', updatedEntry.id)
-        .select('id');
-
-      if (error) throw error;
-      assertRowUpdated(data, ENTRY_GONE);
-
-      setEntries(prev => prev.map(e => e.id === updatedEntry.id
-        ? {
-            ...updatedEntry,
-            comments: fresh.comments,
-            reflectionQuestion: e.reflectionQuestion,
-            reflectionAnswer: e.reflectionAnswer,
-            updatedAt: now.getTime(),
-          }
-        : e));
+      await saveEntry(updatedEntry.id, (fresh, savedHere) => {
+        if (!savedHere && !looksTheSame(fresh, base)) {
+          throw new EntryChangedError(
+            'This entry was changed somewhere else, so nothing was saved. Copy your text, then press Cancel to see the newer version.',
+          );
+        }
+        const { content, mood, track, weather } = updatedEntry;
+        return { content, mood, track, weather };
+      });
     } catch (error: unknown) {
       logger.error('JournalContext', 'updateEntry failed:', error);
       throw error;
     }
-  }, [userId]);
+  }, [requireEntry, saveEntry]);
 
-  const updateEntryContent = useCallback(async (entryId: string, newContent: string) => {
-    if (!userId) throw new Error('Authentication required');
-    requireEntry(entryId);
+  const updateEntryContent = useCallback(async (entryId: string, content: string, startedFrom?: string) => {
+    const base = startedFrom ?? requireEntry(entryId).content;
 
     try {
-      const now = new Date();
-      // Comments live in the same blob as content (see fetchFreshEntryBlob)
-      // — carry forward whatever is actually on the row right now, not this
-      // tab's possibly-stale local copy, so a note added elsewhere isn't
-      // silently wiped out by this content autosave.
-      const fresh = await fetchFreshEntryBlob(entryId, userId);
-      const encryptedEntry = await encryptJournalEntry(
-        { content: newContent, comments: fresh.comments },
-        userId,
-      );
-
-      const { data, error } = await supabase
-        .from('journal_entries')
-        .update({
-          entry_text: encryptedEntry.content,
-          updated_at: now.toISOString(),
-        })
-        .eq('id', entryId)
-        .select('id');
-
-      if (error) throw error;
-      assertRowUpdated(data, ENTRY_GONE);
-
-      setEntries(prev => prev.map(e =>
-        e.id === entryId
-          ? { ...e, content: newContent, comments: fresh.comments, updatedAt: now.getTime() }
-          : e,
-      ));
+      await saveEntry(entryId, (fresh, savedHere) => {
+        if (!savedHere && fresh.content !== base) {
+          throw new EntryChangedError(
+            'This entry was changed somewhere else. The newer version is now showing, so please make your change again.',
+          );
+        }
+        return { content };
+      });
     } catch (error: unknown) {
       logger.error('JournalContext', 'updateEntryContent failed:', error);
       throw error;
     }
-  }, [requireEntry, userId]);
+  }, [requireEntry, saveEntry]);
 
   const deleteEntry = useCallback(async (id: string) => {
     if (!userId) return;
@@ -273,12 +317,13 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
     try {
       const { error } = await supabase.from('journal_entries').delete().eq('id', id);
       if (error) throw error;
-      setEntries(prev => prev.filter(e => e.id !== id));
+      unsavedEditsRef.current.delete(id);
+      applyToEntries((current) => current.filter((e) => e.id !== id));
     } catch (error: unknown) {
       logger.error('JournalContext', 'deleteEntry failed:', error);
       throw error;
     }
-  }, [userId]);
+  }, [userId, applyToEntries]);
 
   const updateReflection = useCallback(async (
     entryId: string,
@@ -303,102 +348,40 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
       if (error) throw error;
       assertRowUpdated(data, ENTRY_GONE);
 
-      setEntries(prev => prev.map(e =>
-        e.id === entryId
-          ? {
-              ...e,
-              reflectionQuestion: question ?? undefined,
-              reflectionAnswer: answer ?? undefined,
-              updatedAt: now.getTime(),
-            }
-          : e,
-      ));
+      applyToEntries((current) => current.map((e) => (e.id === entryId
+        ? {
+            ...e,
+            reflectionQuestion: question ?? undefined,
+            reflectionAnswer: answer ?? undefined,
+            updatedAt: now.getTime(),
+          }
+        : e)));
     } catch (error: unknown) {
       logger.error('JournalContext', 'updateReflection failed:', error);
       throw error;
     }
-  }, [requireEntry, userId]);
+  }, [requireEntry, userId, applyToEntries]);
 
   const addCommentToEntry = useCallback(async (entryId: string, content: string) => {
-    if (!userId) throw new Error('Authentication required');
     requireEntry(entryId);
-
+    const comment: JournalComment = { id: crypto.randomUUID(), content, createdAt: Date.now() };
     try {
-      const now = new Date();
-      const newComment: JournalComment = {
-        // crypto.randomUUID(), not `comment-${Date.now()}`: two comments
-        // added within the same millisecond (a double-submit, or just fast
-        // clicking) previously collided on id, which the fetch-fresh merge
-        // below can't protect against on its own since it's a client-side
-        // key collision, not a server race.
-        id: crypto.randomUUID(),
-        content,
-        createdAt: now.getTime(),
-      };
-
-      // See fetchFreshEntryBlob: append onto the row as it actually is
-      // right now, not this tab's local snapshot.
-      const fresh = await fetchFreshEntryBlob(entryId, userId);
-      const nextComments = [...fresh.comments, newComment];
-      const encryptedEntry = await encryptJournalEntry({ content: fresh.content, comments: nextComments }, userId);
-
-      const { data, error } = await supabase
-        .from('journal_entries')
-        .update({
-          entry_text: encryptedEntry.content,
-          updated_at: now.toISOString(),
-        })
-        .eq('id', entryId)
-        .select('id');
-
-      if (error) throw error;
-      assertRowUpdated(data, ENTRY_GONE);
-
-      setEntries(prev => prev.map(e =>
-        e.id === entryId
-          ? { ...e, content: fresh.content, comments: nextComments, updatedAt: now.getTime() }
-          : e,
-      ));
+      await saveEntry(entryId, (fresh) => ({ comments: [...(fresh.comments ?? []), comment] }));
     } catch (error: unknown) {
       logger.error('JournalContext', 'addCommentToEntry failed:', error);
       throw error;
     }
-  }, [requireEntry, userId]);
+  }, [requireEntry, saveEntry]);
 
   const deleteCommentFromEntry = useCallback(async (entryId: string, commentId: string) => {
-    if (!userId) throw new Error('Authentication required');
     requireEntry(entryId);
-
     try {
-      // See fetchFreshEntryBlob: delete from the row as it actually is
-      // right now, not this tab's local snapshot.
-      const fresh = await fetchFreshEntryBlob(entryId, userId);
-      const nextComments = fresh.comments.filter(c => c.id !== commentId);
-      const encryptedEntry = await encryptJournalEntry({ content: fresh.content, comments: nextComments }, userId);
-
-      const now = new Date();
-      const { data, error } = await supabase
-        .from('journal_entries')
-        .update({
-          entry_text: encryptedEntry.content,
-          updated_at: now.toISOString(),
-        })
-        .eq('id', entryId)
-        .select('id');
-
-      if (error) throw error;
-      assertRowUpdated(data, ENTRY_GONE);
-
-      setEntries(prev => prev.map(e =>
-        e.id === entryId
-          ? { ...e, content: fresh.content, comments: nextComments, updatedAt: now.getTime() }
-          : e,
-      ));
+      await saveEntry(entryId, (fresh) => ({ comments: (fresh.comments ?? []).filter((c) => c.id !== commentId) }));
     } catch (error: unknown) {
       logger.error('JournalContext', 'deleteCommentFromEntry failed:', error);
       throw error;
     }
-  }, [requireEntry, userId]);
+  }, [requireEntry, saveEntry]);
 
   // Content and comments share one encrypted column, so each of these reads the
   // row and writes it back. Running them one at a time stops two quick changes
@@ -417,6 +400,7 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
 
   const value = useMemo<JournalContextType>(() => ({
     ...writes,
+    unsavedEdits: unsavedEditsRef.current,
     entries,
     addEntry,
     updateReflection,

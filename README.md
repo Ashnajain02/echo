@@ -59,7 +59,6 @@ A private journaling app that captures the full context of a moment — your wor
 │  │  generate-reflection ── AI reflection questions (JWT auth)   │   │
 │  │  generate-api-key ──── Create/revoke API keys (JWT auth)     │   │
 │  │  itunes-search ──────── Proxy iTunes music search (public)   │   │
-│  │  auth-test ──────────── Verify JWT validity (JWT auth)       │   │
 │  └──────────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────────┘
 ```

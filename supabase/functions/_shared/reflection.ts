@@ -1,13 +1,15 @@
 const ALLOWED_MOODS = [
   "happy", "content", "neutral", "sad", "anxious", "angry", "emotional", "in-love", "excited", "tired",
 ];
-export const MAX_CONTENT_LENGTH = 10000;
+/** Longer entries are cut off here. */
+const MAX_CONTENT_LENGTH = 10000;
+const TIMEOUT_MS = 25_000;
 const MAX_TRACK_FIELD_LENGTH = 300;
 
 interface ReflectionInput {
   content: string;
   mood?: unknown;
-  track?: { name?: unknown; artist?: unknown } | null;
+  track?: unknown;
 }
 
 /** An error with a message that is safe to show to the user. */
@@ -57,8 +59,8 @@ export function parseQuestions(raw: string): string[] {
       if (questions.length > 0) return questions;
     }
   } catch {
-    // Not JSON. A short reply is most likely a single question.
-    if (text.length >= 5 && text.length <= 500) return [text];
+    // Not JSON. It may be a single question, but not half a list or an apology.
+    if (/^[^[{]/.test(text) && text.endsWith("?") && text.length >= 5 && text.length <= 500) return [text];
   }
   throw new ReflectionError("Failed to generate reflection questions", 502);
 }
@@ -68,8 +70,9 @@ export async function generateQuestions({ content, mood, track }: ReflectionInpu
   const apiKey = Deno.env.get("LOVABLE_API_KEY");
   if (!apiKey) throw new ReflectionError("Server configuration error", 500);
 
-  const trackName = sanitize(track?.name, MAX_TRACK_FIELD_LENGTH);
-  const trackArtist = sanitize(track?.artist, MAX_TRACK_FIELD_LENGTH);
+  const song = (track ?? {}) as { name?: unknown; artist?: unknown };
+  const trackName = sanitize(song.name, MAX_TRACK_FIELD_LENGTH);
+  const trackArtist = sanitize(song.artist, MAX_TRACK_FIELD_LENGTH);
   const hasTrack = Boolean(trackName && trackArtist);
   const validMood = ALLOWED_MOODS.includes(mood as string) ? mood : "neutral";
 
@@ -93,6 +96,7 @@ Generate 10 unique reflection questions as a JSON array.`,
       max_tokens: 1000,
       temperature: 0.9,
     }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
 
   if (!response.ok) {

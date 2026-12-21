@@ -9,6 +9,7 @@ const link = (exp: number) =>
 
 it('finds the photo in a signed link', () => {
   expect(getImagePath(link(1))).toBe('u1/my cat.png');
+  expect(getImagePath('https://fake.supabase.co/storage/v1/object/public/journal-images/u1/old.png')).toBe('u1/old.png');
   expect(getImagePath('https://example.com/a.png')).toBeNull();
 });
 

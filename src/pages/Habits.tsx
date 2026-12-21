@@ -58,7 +58,7 @@ const Habits: React.FC = () => {
               <Skeleton className="h-14 w-full" />
               <Skeleton className="h-14 w-full" />
             </>
-          ) : loadFailed && habits.length === 0 ? (
+          ) : loadFailed ? (
             <p className="text-center py-12 text-muted-foreground font-body" role="alert">
               Couldn't load your habits. Reload the page to try again.
             </p>

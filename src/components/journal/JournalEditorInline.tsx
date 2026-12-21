@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { JournalEntry } from '@/types';
 import { hasBodyContent } from '@/utils/journalEntryMapper';
@@ -24,25 +24,61 @@ interface JournalEditorInlineProps {
 }
 
 const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
-  entry: initialEntry,
+  entry,
   onSave,
   onCancel
 }) => {
-  const { updateEntry } = useJournal();
+  const { updateEntry, unsavedEdits } = useJournal();
   const { authState } = useAuth();
   const sendPendingLetters = useSendPendingLetters();
+
+  // Edits left behind when this editor last went off screen, if any. Fixed for
+  // as long as it's open: a save has to be compared with what editing started from.
+  const [restored] = useState(() => unsavedEdits.get(entry.id));
+  const [initialEntry] = useState(() => restored?.startedFrom ?? entry);
 
   const {
     weatherData,
     isLoadingWeather,
     handleGetWeather
-  } = useWeatherData(initialEntry.weather, { autoFetch: false });
+  } = useWeatherData((restored ?? initialEntry).weather, { autoFetch: false });
 
-  const [content, setContent] = useState(initialEntry.content || '');
-  const [selectedMood, setSelectedMood] = useState(initialEntry.mood || 'neutral');
-  const [selectedTrack, setSelectedTrack] = useState(initialEntry.track);
+  const [content, setContent] = useState((restored ?? initialEntry).content || '');
+  const [selectedMood, setSelectedMood] = useState((restored ?? initialEntry).mood || 'neutral');
+  const [selectedTrack, setSelectedTrack] = useState((restored ?? initialEntry).track);
   const [isSaving, setIsSaving] = useState(false);
-  const hasEdited = useRef(false);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const hasChanges =
+    content !== (initialEntry.content || '') ||
+    selectedMood !== initialEntry.mood ||
+    selectedTrack !== initialEntry.track ||
+    (weatherData ?? undefined) !== initialEntry.weather;
+
+  useEffect(() => {
+    if (hasChanges) {
+      unsavedEdits.set(initialEntry.id, {
+        content, mood: selectedMood, track: selectedTrack, weather: weatherData ?? undefined, startedFrom: initialEntry,
+      });
+    } else {
+      unsavedEdits.delete(initialEntry.id);
+    }
+  }, [hasChanges, unsavedEdits, initialEntry, content, selectedMood, selectedTrack, weatherData]);
+
+  // Closing on purpose forgets the edits first, so this is only for leaving
+  // the page, or a search hiding the entry.
+  const isClosing = useRef(false);
+  useEffect(() => () => {
+    if (!isClosing.current && unsavedEdits.has(initialEntry.id)) {
+      toast.info("Your changes to that entry aren't saved yet. Edit it again before closing Echo to keep them.");
+    }
+  }, [unsavedEdits, initialEntry.id]);
+
+  const close = (onClose: () => void) => {
+    isClosing.current = true;
+    unsavedEdits.delete(initialEntry.id);
+    onClose();
+  };
 
   const handleSave = async () => {
     if (!hasBodyContent(content)) {
@@ -59,16 +95,13 @@ const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
         weather: weatherData || initialEntry.weather,
         track: selectedTrack,
       };
-      await updateEntry(updatedEntry);
+      await updateEntry(updatedEntry, initialEntry);
       if (authState.user) {
         await sendPendingLetters(updatedEntry, authState.user.id);
       }
-      onSave();
+      close(onSave);
     } catch (error) {
-      // Editor deliberately stays open (onSave() above didn't run) so
-      // nothing typed is lost — but that was previously the only signal;
-      // logged-only-to-console meant no one but this one browser's devtools
-      // ever saw it, and no message meant the user didn't either.
+      // The editor stays open, so nothing typed is lost.
       logger.error('JournalEditorInline', 'failed to save entry:', error);
       toast.error(getErrorMessage(error, "Couldn't save your changes. Please try again."));
     } finally {
@@ -77,16 +110,11 @@ const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
   };
 
   const handleCancel = () => {
-    const hasChanges =
-      (hasEdited.current && content !== initialEntry.content) ||
-      selectedMood !== initialEntry.mood ||
-      selectedTrack !== initialEntry.track ||
-      (weatherData ?? undefined) !== initialEntry.weather;
     if (hasChanges) {
       const confirmCancel = window.confirm("You have unsaved changes. Discard them?");
       if (!confirmCancel) return;
     }
-    onCancel();
+    close(onCancel);
   };
 
   return (
@@ -117,10 +145,8 @@ const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
       <div className="mb-8">
         <RichTextEditor
           content={content}
-          onChange={(next) => {
-            hasEdited.current = true;
-            setContent(next);
-          }}
+          onChange={setContent}
+          onUploadingChange={setIsUploading}
           placeholder="What's on your mind today..."
           disabled={isSaving}
         />
@@ -134,7 +160,7 @@ const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
         </Button>
         <Button
           onClick={handleSave}
-          disabled={isSaving}
+          disabled={isSaving || isUploading}
           className="bg-foreground text-background hover:bg-foreground/90"
         >
           <Check className="h-4 w-4 mr-2" />

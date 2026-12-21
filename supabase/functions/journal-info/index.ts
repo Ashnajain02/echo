@@ -43,6 +43,9 @@ serve(async (req) => {
     if (!year && !month && !day) {
       return json({ error: "At least one of year, month, or day is required." }, 400);
     }
+    if ([year, month, day].some((value) => value && !/^\d+$/.test(value))) {
+      return json({ error: "year, month and day must be whole numbers." }, 400);
+    }
 
     const entries = await fetchAllRows<EntryRow>((from, to) =>
       admin

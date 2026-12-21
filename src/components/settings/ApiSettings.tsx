@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { supabase, SUPABASE_URL } from '@/integrations/supabase/client';
-import { invokeFunctionWithTimeout } from '@/lib/invokeFunction';
+import { FunctionTimeoutError, invokeFunctionWithTimeout } from '@/lib/invokeFunction';
 import { getErrorMessage } from '@/lib/errors';
 import { useToast } from '@/hooks/use-toast';
 import { Copy, Key, RefreshCw, Trash2, Eye, EyeOff } from 'lucide-react';
@@ -74,7 +74,9 @@ export const ApiSettings: React.FC = () => {
       logger.error('ApiSettings', 'failed to generate API key:', error);
       toast({
         title: 'Error',
-        description: getErrorMessage(error, 'Failed to generate API key.'),
+        description: error instanceof FunctionTimeoutError
+          ? 'No answer from the server. Your old key may have stopped working, so please generate a new one.'
+          : getErrorMessage(error, 'Failed to generate API key.'),
         variant: 'destructive',
       });
     } finally {
@@ -131,7 +133,8 @@ export const ApiSettings: React.FC = () => {
         </CardTitle>
         <CardDescription>
           Generate an API key to access your journal stats from external sites.
-          It shares statistics and details such as mood, weather and songs, but never the text of your entries.
+          It shares statistics and details such as mood, weather and songs, plus the reflection questions
+          written about your entries, which can mention what's in them. It never shares the entries themselves.
           You can have one active key at a time.
         </CardDescription>
       </CardHeader>

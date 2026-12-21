@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { NodeViewWrapper, NodeViewProps } from '@tiptap/react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,12 +10,23 @@ import { FutureLetterEnvelope } from './future-letters/FutureLetterEnvelope';
  * mark once the user seals it. See futureLetterNode.ts for the read-only
  * fallback markup used when there's no editor around (InteractiveContent).
  */
-const FutureLetterNodeView: React.FC<NodeViewProps> = ({ node, updateAttributes, deleteNode }) => {
+const FutureLetterNodeView: React.FC<NodeViewProps> = ({ editor, node, updateAttributes, deleteNode }) => {
   const { message, sealed } = node.attrs as { message: string; sealed: boolean };
   const [draft, setDraft] = useState(message || '');
 
   // Undo/redo and edits from elsewhere change the attribute directly.
   useEffect(() => setDraft(message || ''), [message]);
+
+  // `autoFocus` doesn't work here: React applies it before the editor has put
+  // this box on the page, so the letter would be typed into the entry instead.
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Not when reopening a draft that has a half-written letter in it.
+  const [startsEmpty] = useState(!message);
+  useEffect(() => {
+    if (!startsEmpty) return;
+    const timer = setTimeout(() => textareaRef.current?.focus());
+    return () => clearTimeout(timer);
+  }, [startsEmpty]);
 
   const handleSeal = () => {
     const trimmed = draft.trim();
@@ -23,6 +34,10 @@ const FutureLetterNodeView: React.FC<NodeViewProps> = ({ node, updateAttributes,
     // The id is fixed here, so sending it again after a failure can't create a
     // second letter.
     updateAttributes({ message: trimmed, sealed: true, letterId: crypto.randomUUID() });
+    // Back to the entry, once this box has been replaced by the envelope.
+    setTimeout(() => {
+      if (!editor.isDestroyed) editor.view.focus();
+    }, 50);
   };
 
   if (sealed) {
@@ -40,6 +55,7 @@ const FutureLetterNodeView: React.FC<NodeViewProps> = ({ node, updateAttributes,
         <span>Write a letter to your future self</span>
       </div>
       <Textarea
+        ref={textareaRef}
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value);
@@ -49,8 +65,6 @@ const FutureLetterNodeView: React.FC<NodeViewProps> = ({ node, updateAttributes,
         placeholder="You are smart and strong..."
         className="future-letter-composer-textarea"
         maxLength={500}
-        // Not when reopening a draft that has a half-written letter in it.
-        autoFocus={!message}
       />
       <div className="future-letter-composer-actions">
         <Button type="button" variant="ghost" size="sm" onClick={() => deleteNode()}>

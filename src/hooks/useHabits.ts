@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { getLocalDate, extractLocalDate } from '@/utils/dateUtils';
+import { useToday } from '@/hooks/useToday';
+import { getLocalDate } from '@/utils/dateUtils';
 import { assertRowUpdated } from '@/utils/supabaseRows';
 import { logger } from '@/lib/logger';
 import { trackEvent } from '@/lib/analytics';
@@ -30,7 +31,7 @@ export function useHabits() {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
 
-  const [today, setToday] = useState<string>(getLocalDate);
+  const today = useToday();
 
   const fetchHabits = useCallback(async () => {
     if (!userId) return;
@@ -60,14 +61,7 @@ export function useHabits() {
 
       if (error) throw error;
 
-      const rows = (data || []) as HabitCompletion[];
-
-      // Backward-compatible guard: if older data was written using UTC-based dates,
-      // it can appear to "carry over" into the next local day. We only treat a
-      // completion as belonging to today if its timestamp is also today locally.
-      const todaysRows = rows.filter((c) => extractLocalDate(c.created_at) === today);
-
-      setCompletions(todaysRows);
+      setCompletions(data || []);
     } catch (error) {
       logger.error('useHabits', 'failed to fetch completions:', error);
       setLoadFailed(true);
@@ -102,6 +96,8 @@ export function useHabits() {
       const { error } = await supabase
         .from('daily_all_habits_completed')
         .insert({ user_id: userId, completed_date: today });
+      // Another device got there first.
+      if (error?.code === '23505') return;
       if (error) throw error;
 
       confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
@@ -110,26 +106,6 @@ export function useHabits() {
       logger.error('useHabits', 'failed to log completed day:', error);
     });
   }, [userId, loading, allCompletedToday, today]);
-
-  // Keep "today" synced to the user's *local* calendar day (not UTC).
-  useEffect(() => {
-    const syncToday = () => setToday(getLocalDate());
-
-    const intervalId = window.setInterval(syncToday, 60 * 1000);
-    window.addEventListener('focus', syncToday);
-    document.addEventListener('visibilitychange', syncToday);
-
-    return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener('focus', syncToday);
-      document.removeEventListener('visibilitychange', syncToday);
-    };
-  }, []);
-
-  // When the day changes, show a clean slate immediately.
-  useEffect(() => {
-    setCompletions([]);
-  }, [today]);
 
   useEffect(() => {
     const loadData = async () => {
@@ -210,7 +186,9 @@ export function useHabits() {
     if (!userId || pendingToggles.current.has(habitId)) return;
     pendingToggles.current.add(habitId);
 
-    const existingCompletion = completions.find(c => c.habit_id === habitId);
+    // Not `today`, which can be up to a minute behind just after midnight.
+    const date = getLocalDate();
+    const existingCompletion = completions.find(c => c.habit_id === habitId && c.completed_date === date);
 
     try {
       if (existingCompletion) {
@@ -227,7 +205,7 @@ export function useHabits() {
         // Complete - simple insert, handle duplicate gracefully
         const { data, error } = await supabase
           .from('habit_completions')
-          .insert({ user_id: userId, habit_id: habitId, completed_date: today })
+          .insert({ user_id: userId, habit_id: habitId, completed_date: date })
           .select()
           .single();
 

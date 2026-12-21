@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { formatTimeAgo } from '../timeAgo';
 
 describe('formatTimeAgo', () => {
@@ -28,5 +28,13 @@ describe('formatTimeAgo', () => {
     const oneDayAgo = new Date(Date.now() - 86400000).toISOString();
     const result = formatTimeAgo(oneDayAgo);
     expect(result).toMatch(/1 day/i);
+  });
+
+  it('counts calendar days and whole weeks', () => {
+    vi.useFakeTimers({ now: new Date(2026, 5, 15, 9) });
+    expect(formatTimeAgo(new Date(2026, 5, 15, 1))).toBe('today');
+    expect(formatTimeAgo(new Date(2026, 5, 14, 23))).toBe('yesterday');
+    expect(formatTimeAgo(new Date(2026, 4, 29, 9))).toBe('2 weeks and 3 days ago');
+    vi.useRealTimers();
   });
 });

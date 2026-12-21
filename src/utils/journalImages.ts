@@ -1,5 +1,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { JournalEntry } from '@/types';
+import { decryptJournalEntry } from '@/utils/encryption';
+import { fetchAllRows } from '@/utils/supabaseRows';
 import { logger } from '@/lib/logger';
 
 /**
@@ -8,7 +10,9 @@ import { logger } from '@/lib/logger';
  * an expired link be swapped for a new one when the entry is shown.
  */
 const BUCKET = 'journal-images';
-const SIGNED_PATH_MARKER = `/storage/v1/object/sign/${BUCKET}/`;
+// Photos from the feature's first two hours have public links, which stopped
+// working when the bucket was made private.
+const LINK_PATH = new RegExp(`/storage/v1/object/(?:sign|public)/${BUCKET}/([^?#]+)`);
 const STORED_LINK_SECONDS = 365 * 24 * 60 * 60;
 const DISPLAY_LINK_SECONDS = 24 * 60 * 60;
 const EXPIRY_MARGIN_MS = 5 * 60 * 1000;
@@ -20,13 +24,12 @@ export const ORIGINAL_SRC_ATTR = 'data-original-src';
 
 /** The photo's path in the bucket, or null if this isn't one of our links. */
 export function getImagePath(src: string | null | undefined): string | null {
-  const start = src?.indexOf(SIGNED_PATH_MARKER) ?? -1;
-  if (!src || start === -1) return null;
-  const path = src.slice(start + SIGNED_PATH_MARKER.length).split(/[?#]/)[0];
+  const path = src?.match(LINK_PATH)?.[1];
+  if (!path) return null;
   try {
-    return decodeURIComponent(path) || null;
+    return decodeURIComponent(path);
   } catch {
-    return path || null;
+    return path;
   }
 }
 
@@ -52,7 +55,8 @@ export async function signImagePath(path: string, forStorage = false): Promise<s
 
 /** Uploads a photo and returns the link to store in the entry. */
 export async function uploadJournalImage(file: File, userId: string): Promise<string> {
-  const extension = file.name.includes('.') ? file.name.split('.').pop() : file.type.split('/')[1];
+  // From the type, not the name, which can hold anything.
+  const extension = file.type.split('/')[1].replace(/\W.*$/, '');
   const path = `${userId}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${extension}`;
   const { data, error } = await supabase.storage.from(BUCKET).upload(path, file);
   if (error) throw error;
@@ -74,7 +78,7 @@ export async function refreshImageElement(img: HTMLImageElement): Promise<void> 
 }
 
 export function getImagePaths(html: string): string[] {
-  if (!html?.includes(SIGNED_PATH_MARKER)) return [];
+  if (!html || !LINK_PATH.test(html)) return [];
   const doc = new DOMParser().parseFromString(html, 'text/html');
   return Array.from(doc.querySelectorAll('img'))
     .map((img) => getImagePath(img.getAttribute('src')))
@@ -82,24 +86,33 @@ export function getImagePaths(html: string): string[] {
 }
 
 /**
- * Deletes the photos of an entry that was just deleted. Photos that another
- * entry or draft also uses are kept, and if any other entry can't be read we
- * can't tell, so nothing is deleted. Never throws: a leftover file is harmless.
+ * Deletes the photos of an entry that was just deleted, except any that another
+ * entry or draft uses. That's checked against the server, since this tab may
+ * not have loaded everything. If any other entry can't be read we can't tell,
+ * so nothing is deleted. Never throws: a leftover file is harmless.
  */
-export async function removeUnusedImages(
-  deleted: JournalEntry,
-  remaining: JournalEntry[],
-  userId: string,
-): Promise<void> {
-  const others = remaining.filter((entry) => entry.id !== deleted.id);
-  if (others.some((entry) => entry.decryptionFailed)) return;
+export async function removeUnusedImages(deleted: Pick<JournalEntry, 'id' | 'content'>, userId: string): Promise<void> {
+  const paths = getImagePaths(deleted.content).filter((path) => path.startsWith(`${userId}/`));
+  if (paths.length === 0) return;
 
-  const stillUsed = new Set(others.flatMap((entry) => getImagePaths(entry.content)));
-  const unused = getImagePaths(deleted.content).filter(
-    (path) => path.startsWith(`${userId}/`) && !stillUsed.has(path),
-  );
-  if (unused.length === 0) return;
+  try {
+    const rows = await fetchAllRows((from, to) =>
+      supabase
+        .from('journal_entries')
+        .select('id, entry_text')
+        .eq('user_id', userId)
+        .neq('id', deleted.id)
+        .order('id')
+        .range(from, to),
+    );
+    const others = await Promise.all(rows.map((row) => decryptJournalEntry({ content: row.entry_text }, userId)));
+    const stillUsed = new Set(others.flatMap((entry) => getImagePaths(entry.content)));
+    const unused = paths.filter((path) => !stillUsed.has(path));
+    if (unused.length === 0) return;
 
-  const { error } = await supabase.storage.from(BUCKET).remove(unused);
-  if (error) logger.warn('journalImages', 'failed to delete images:', error);
+    const { error } = await supabase.storage.from(BUCKET).remove(unused);
+    if (error) throw error;
+  } catch (error) {
+    logger.warn('journalImages', 'failed to clean up images:', error);
+  }
 }

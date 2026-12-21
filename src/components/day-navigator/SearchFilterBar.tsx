@@ -31,6 +31,8 @@ const days = Array.from({ length: 31 }, (_, i) => ({
   label: String(i + 1),
 }));
 
+const isChosen = (value: string | undefined) => value !== undefined && value !== 'any';
+
 const SearchFilterBar: React.FC<SearchFilterBarProps> = ({ entries, onMatchedEntries, isActive, onActiveChange }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMonth, setSelectedMonth] = useState<string | undefined>(undefined);
@@ -54,7 +56,7 @@ const SearchFilterBar: React.FC<SearchFilterBarProps> = ({ entries, onMatchedEnt
   );
 
   const hasFilters = Boolean(
-    searchQuery.trim() || selectedMonth !== undefined || selectedDay !== undefined || (selectedYear !== undefined && selectedYear !== 'any')
+    searchQuery.trim() || isChosen(selectedMonth) || isChosen(selectedDay) || isChosen(selectedYear)
   );
 
   useEffect(() => {
@@ -78,9 +80,9 @@ const SearchFilterBar: React.FC<SearchFilterBarProps> = ({ entries, onMatchedEnt
     }
 
     // Date filters
-    const hasMonth = selectedMonth !== undefined;
-    const hasDay = selectedDay !== undefined;
-    const hasYear = selectedYear !== undefined && selectedYear !== 'any';
+    const hasMonth = isChosen(selectedMonth);
+    const hasDay = isChosen(selectedDay);
+    const hasYear = isChosen(selectedYear);
 
     if (hasMonth || hasDay || hasYear) {
       filtered = filtered.filter(entry => {
@@ -125,6 +127,7 @@ const SearchFilterBar: React.FC<SearchFilterBarProps> = ({ entries, onMatchedEnt
             <SelectValue placeholder="Month" />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value="any">Any Month</SelectItem>
             {months.map((month) => (
               <SelectItem key={month.value} value={month.value}>
                 {month.label}
@@ -138,6 +141,7 @@ const SearchFilterBar: React.FC<SearchFilterBarProps> = ({ entries, onMatchedEnt
             <SelectValue placeholder="Day" />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value="any">Any Day</SelectItem>
             {days.map((day) => (
               <SelectItem key={day.value} value={day.value}>
                 {day.label}

@@ -38,6 +38,7 @@ const TrackSearch: React.FC<TrackSearchProps> = ({ isOpen, onClose, onTrackSelec
     if (!query.trim()) {
       setResults([]);
       setSearchFailed(false);
+      setIsSearching(false);
       return;
     }
 
@@ -85,7 +86,7 @@ const TrackSearch: React.FC<TrackSearchProps> = ({ isOpen, onClose, onTrackSelec
       name: result.trackName,
       artist: result.artistName,
       album: result.collectionName,
-      albumArt: result.artworkUrl100.replace('100x100', '300x300'),
+      albumArt: result.artworkUrl100?.replace('100x100', '300x300') ?? '',
       // A few songs have no preview. Without a value here the song would be
       // missing from the entry after a reload.
       uri: result.previewUrl || `itunes:${result.trackId}`,

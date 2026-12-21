@@ -1,8 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createAdminClient } from "../_shared/admin.ts";
-import { createResponder, getBearerToken } from "../_shared/http.ts";
+import { createResponder, getBearerToken, readJsonBody } from "../_shared/http.ts";
 import { isWithinLimits } from "../_shared/rateLimit.ts";
-import { generateQuestions, MAX_CONTENT_LENGTH, ReflectionError } from "../_shared/reflection.ts";
+import { generateQuestions, ReflectionError } from "../_shared/reflection.ts";
 
 const { preflight, json } = createResponder("POST");
 
@@ -21,12 +21,9 @@ serve(async (req) => {
     const { data: { user }, error: authError } = await admin.auth.getUser(token);
     if (authError || !user) return json({ error: "Unauthorized" }, 401);
 
-    const { content, mood, track } = await req.json();
+    const { content, mood, track } = await readJsonBody(req);
     if (!content || typeof content !== "string") {
       return json({ error: "Journal content is required" }, 400);
-    }
-    if (content.length > MAX_CONTENT_LENGTH) {
-      return json({ error: "Journal content is too long" }, 400);
     }
 
     const allowed = await isWithinLimits(admin, [

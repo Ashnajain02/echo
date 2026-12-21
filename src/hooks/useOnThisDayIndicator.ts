@@ -1,21 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useJournal } from '@/contexts/JournalContext';
-import { getLocalDate, parseDate } from '@/utils/dateUtils';
+import { useAuth } from '@/contexts/AuthContext';
+import { useToday } from '@/hooks/useToday';
+import { parseDate } from '@/utils/dateUtils';
 
-const STORAGE_KEY = 'echo:memories-last-visited';
+const storageKey = (userId: string | undefined) => `echo:memories-last-visited:${userId}`;
 
-const readSeenDate = (): string | null => {
+const readSeenDate = (userId: string | undefined): string | null => {
   try {
-    return localStorage.getItem(STORAGE_KEY);
+    return localStorage.getItem(storageKey(userId));
   } catch {
     return null;
   }
 };
 
-const writeSeenDate = (date: string) => {
+const writeSeenDate = (userId: string | undefined, date: string) => {
   try {
-    localStorage.setItem(STORAGE_KEY, date);
+    localStorage.setItem(storageKey(userId), date);
   } catch {
     /* localStorage unavailable (private mode, etc.) — fail silent */
   }
@@ -29,10 +31,11 @@ const writeSeenDate = (date: string) => {
 export function useOnThisDayIndicator() {
   const { entries } = useJournal();
   const location = useLocation();
-  const today = getLocalDate();
+  const today = useToday();
+  const userId = useAuth().authState.user?.id;
 
   const hasOnThisDay = useMemo(() => {
-    const now = new Date();
+    const now = parseDate(today);
     const month = now.getMonth();
     const day = now.getDate();
     return entries.some(e => {
@@ -42,15 +45,18 @@ export function useOnThisDayIndicator() {
     });
   }, [entries, today]);
 
-  const [seenToday, setSeenToday] = useState(() => readSeenDate() === today);
+  // Which user and day were last marked, so a new day or another account starts over.
+  const [marked, setMarked] = useState('');
+  const current = `${userId}:${today}`;
+  const seenToday = marked === current || readSeenDate(userId) === today;
 
   // Mark as seen the moment the user lands on /memories.
   useEffect(() => {
     if (location.pathname === '/memories' && hasOnThisDay && !seenToday) {
-      writeSeenDate(today);
-      setSeenToday(true);
+      writeSeenDate(userId, today);
+      setMarked(current);
     }
-  }, [location.pathname, hasOnThisDay, seenToday, today]);
+  }, [location.pathname, hasOnThisDay, seenToday, today, userId, current]);
 
   return {
     showDot: hasOnThisDay && !seenToday,

@@ -7,6 +7,7 @@ import { AccountSettings } from '@/components/settings/AccountSettings';
 import { TemperatureSettings } from '@/components/settings/TemperatureSettings';
 import { BlurSettings } from '@/components/settings/BlurSettings';
 import { WeatherEffectsSettings } from '@/components/settings/WeatherEffectsSettings';
+import { LettersSettings } from '@/components/settings/LettersSettings';
 import { ApiSettings } from '@/components/settings/ApiSettings';
 
 const Settings = () => {
@@ -37,6 +38,7 @@ const Settings = () => {
 
           <TabsContent value="account">
             <AccountSettings user={authState.user} />
+            <LettersSettings />
           </TabsContent>
 
           <TabsContent value="display">

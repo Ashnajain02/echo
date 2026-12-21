@@ -1,14 +1,21 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
+import { rememberReturnPath } from '@/lib/returnPath';
 import { useToast } from '@/hooks/use-toast';
 
-export const GoogleAuthButton: React.FC = () => {
+interface GoogleAuthButtonProps {
+  /** Where to go after signing in. */
+  destination?: string;
+}
+
+export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ destination = '/' }) => {
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
 
   const handleGoogleAuth = async () => {
     setIsLoading(true);
+    rememberReturnPath(destination);
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',

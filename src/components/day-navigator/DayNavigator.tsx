@@ -80,8 +80,9 @@ const DayNavigator: React.FC = () => {
       ) : loadFailed ? (
         <EntriesLoadError onRetry={retryLoad} />
       ) : (
-        <div className="flex-1 flex items-center justify-center">
-          <p className="text-muted-foreground">
+        <div className="flex-1 flex flex-col">
+          {!isSearchActive && <FutureLetterArrivalBanner />}
+          <p className="flex-1 flex items-center justify-center text-muted-foreground">
             {isSearchActive ? 'No entries found' : 'No entries yet'}
           </p>
         </div>

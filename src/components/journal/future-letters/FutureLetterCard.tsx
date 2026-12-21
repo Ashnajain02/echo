@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import type { FutureLetter } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { getErrorMessage } from '@/lib/errors';
 import { formatShortDate } from '@/utils/dateUtils';
 import { FutureLetterEnvelope } from './FutureLetterEnvelope';
 
@@ -13,6 +14,12 @@ interface FutureLetterCardProps {
   /** Called once, right when the envelope is clicked (not when the reveal animation finishes). */
   onOpen: (letter: FutureLetter) => void;
   onSaveReply: (letter: FutureLetter, reply: string) => Promise<void>;
+  /**
+   * A half-written reply, kept by the parent, and undefined when none is being
+   * written. The card is rebuilt whenever its entry's text changes.
+   */
+  replyDraft?: string;
+  onReplyDraftChange: (letterId: string, draft: string | undefined) => void;
 }
 
 /** Length of the seal-break animation before the message is revealed. */
@@ -38,10 +45,9 @@ const SPARKLES = [
  * was written, "due" is checked against today, so this works exactly the
  * same on a two-year-old entry as a fresh one.
  */
-const FutureLetterCard: React.FC<FutureLetterCardProps> = ({ letter, onOpen, onSaveReply }) => {
+const FutureLetterCard: React.FC<FutureLetterCardProps> = ({ letter, onOpen, onSaveReply, replyDraft, onReplyDraftChange }) => {
   const [stage, setStage] = useState<'closed' | 'opening' | 'revealed'>(letter.openedAt ? 'revealed' : 'closed');
-  const [isReplyOpen, setIsReplyOpen] = useState(false);
-  const [replyDraft, setReplyDraft] = useState('');
+  const setReplyDraft = (draft: string | undefined) => onReplyDraftChange(letter.id, draft);
   const [isSavingReply, setIsSavingReply] = useState(false);
   const revealTimerRef = useRef<number>();
 
@@ -68,16 +74,15 @@ const FutureLetterCard: React.FC<FutureLetterCardProps> = ({ letter, onOpen, onS
   };
 
   const handleSaveReply = async () => {
-    const trimmed = replyDraft.trim();
+    const trimmed = replyDraft?.trim();
     if (!trimmed || isSavingReply) return;
     setIsSavingReply(true);
     try {
       await onSaveReply(letter, trimmed);
-      setIsReplyOpen(false);
-      setReplyDraft('');
-    } catch {
+      setReplyDraft(undefined);
+    } catch (error) {
       // Keep the composer open with the draft intact so nothing is lost.
-      toast.error("Couldn't save your reply. Please try again.");
+      toast.error(getErrorMessage(error, "Couldn't save your reply. Please try again."));
     } finally {
       setIsSavingReply(false);
     }
@@ -166,17 +171,18 @@ const FutureLetterCard: React.FC<FutureLetterCardProps> = ({ letter, onOpen, onS
                 <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1.5">Your reply</p>
                 <p className="text-sm text-foreground/90 whitespace-pre-wrap">{letter.reply}</p>
               </div>
-            ) : isReplyOpen ? (
+            ) : replyDraft !== undefined ? (
               <div className="mt-5 pt-4 border-t border-border/50">
                 <Textarea
                   value={replyDraft}
                   onChange={(e) => setReplyDraft(e.target.value)}
                   placeholder="Write back to yourself..."
                   className="min-h-[80px] text-sm"
-                  autoFocus
+                  // Not when the card is rebuilt around a half-written reply.
+                  autoFocus={!replyDraft}
                 />
                 <div className="flex justify-end gap-2 mt-2">
-                  <Button variant="ghost" size="sm" onClick={() => setIsReplyOpen(false)}>
+                  <Button variant="ghost" size="sm" onClick={() => setReplyDraft(undefined)}>
                     Cancel
                   </Button>
                   <Button size="sm" onClick={handleSaveReply} disabled={isSavingReply || !replyDraft.trim()}>
@@ -187,7 +193,7 @@ const FutureLetterCard: React.FC<FutureLetterCardProps> = ({ letter, onOpen, onS
             ) : (
               <button
                 type="button"
-                onClick={() => setIsReplyOpen(true)}
+                onClick={() => setReplyDraft('')}
                 className="editorial-link text-xs text-muted-foreground hover:text-foreground mt-4 transition-colors"
               >
                 + Add a reply

@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import Layout from '@/components/Layout';
-import { CheckCircle, AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { SignInForm } from '@/components/auth/SignInForm';
 import { SignUpForm } from '@/components/auth/SignUpForm';
@@ -14,8 +14,7 @@ import { UpdatePasswordForm } from '@/components/auth/UpdatePasswordForm';
 
 const Auth = () => {
   const [activeTab, setActiveTab] = useState('signin');
-  const [resetSuccess, setResetSuccess] = useState(false);
-  const [tokenError, setTokenError] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [showUpdateTab, setShowUpdateTab] = useState(false);
   const [initialLoadComplete, setInitialLoadComplete] = useState(false);
   const { authState, isPasswordRecovery, finishPasswordRecovery } = useAuth();
@@ -35,13 +34,6 @@ const Auth = () => {
     }
   }, [authState.user, authState.loading, isPasswordRecovery, navigate, destination]);
 
-  useEffect(() => {
-    if (isPasswordRecovery) {
-      setActiveTab('update-password');
-      setShowUpdateTab(true);
-    }
-  }, [isPasswordRecovery]);
-
   // Process the URL only on initial load
   useEffect(() => {
     if (initialLoadComplete) return;
@@ -52,21 +44,27 @@ const Auth = () => {
     const error = searchParams.get('error') ?? hashParams.get('error');
     const errorCode = searchParams.get('error_code') ?? hashParams.get('error_code');
     
-    if (error && (errorCode === 'otp_expired' || error === 'access_denied')) {
-      setTokenError(true);
+    if (errorCode === 'otp_expired') {
+      setLinkError('That link has expired or was already used. If you were resetting your password, ask for a new link in the Reset tab. If you were confirming your email, try signing in.');
+      if (tab === 'update-password') setActiveTab('reset');
+    } else if (error) {
+      setLinkError("Signing in didn't finish. Please try again.");
+    } else if (tab === 'update-password' || tab === 'reset') {
+      // Choosing a new password only works from a reset link, which is handled above.
       setActiveTab('reset');
-    } else if (tab === 'update-password') {
-      setActiveTab('update-password');
-      setShowUpdateTab(true);
-    } else if (tab === 'reset-success') {
-      setResetSuccess(true);
-      setActiveTab('signin');
     } else if (tab === 'signup') {
       setActiveTab('signup');
     }
     
     setInitialLoadComplete(true);
   }, [searchParams, initialLoadComplete]);
+
+  useEffect(() => {
+    if (isPasswordRecovery) {
+      setActiveTab('update-password');
+      setShowUpdateTab(true);
+    }
+  }, [isPasswordRecovery]);
 
   const handleTabChange = (value: string) => {
     setActiveTab(value);
@@ -117,26 +115,17 @@ const Auth = () => {
                 {showUpdateTab && <TabsTrigger value="update-password">Update</TabsTrigger>}
               </TabsList>
               
-              {resetSuccess && (
-                <Alert variant="success" className="mb-4">
-                  <CheckCircle className="h-4 w-4" />
-                  <AlertDescription>
-                    Password reset email sent! Check your inbox for a link to reset your password.
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {tokenError && (
+              {linkError && (
                 <Alert variant="warning" className="mb-4">
                   <AlertTriangle className="h-4 w-4" />
                   <AlertDescription>
-                    Your password reset link has expired. Please request a new one.
+                    {linkError}
                   </AlertDescription>
                 </Alert>
               )}
               
               <TabsContent value="signin">
-                <SignInForm onForgotPassword={handleForgotPassword} />
+                <SignInForm onForgotPassword={handleForgotPassword} destination={destination} />
               </TabsContent>
               
               <TabsContent value="signup">

@@ -18,3 +18,11 @@ export function getErrorMessage(error: unknown, fallback = 'Something went wrong
   if (typeof message !== 'string' || !message) return fallback;
   return isDatabaseError(error) || NETWORK_FAILURE.test(message) ? fallback : message;
 }
+
+/** The stored text isn't what this tab started from, so saving would overwrite newer writing. */
+export class EntryChangedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'EntryChangedError';
+  }
+}

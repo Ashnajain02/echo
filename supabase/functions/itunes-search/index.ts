@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createAdminClient } from "../_shared/admin.ts";
-import { createResponder } from "../_shared/http.ts";
+import { createResponder, readJsonBody } from "../_shared/http.ts";
 import { getCallerId, isWithinLimits } from "../_shared/rateLimit.ts";
 
 const { preflight, json } = createResponder("POST");
@@ -12,7 +12,7 @@ serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
-    const { query, limit } = await req.json();
+    const { query, limit } = await readJsonBody(req);
     if (!query || typeof query !== "string") {
       return json({ error: "Query parameter is required" }, 400);
     }
@@ -28,7 +28,9 @@ serve(async (req) => {
       media: "music",
       limit: String(Math.min(Math.max(1, Math.trunc(Number(limit)) || 8), 25)),
     });
-    const response = await fetch(`https://itunes.apple.com/search?${params}`);
+    const response = await fetch(`https://itunes.apple.com/search?${params}`, {
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!response.ok) return json({ error: "iTunes search failed" }, 502);
 
     const data = await response.json();

@@ -31,7 +31,7 @@ function findLiveHost(letterId: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(liveHostSelector(letterId));
 }
 
-export function scrollToFutureLetter(letterId: string, sourceEntryId: string | null): void {
+export function scrollToFutureLetter(letterId: string, sourceEntryId: string | null, onNotFound: () => void): void {
   const immediate = findLiveHost(letterId);
   if (immediate) {
     immediate.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -39,9 +39,11 @@ export function scrollToFutureLetter(letterId: string, sourceEntryId: string | n
     return;
   }
 
-  // Nowhere to jump to (the source entry was deleted) — nothing left for
-  // this to do; the caller falls back to opening the letter in place.
-  if (!sourceEntryId) return;
+  // Nowhere to jump to: the source entry was deleted.
+  if (!sourceEntryId) {
+    onNotFound();
+    return;
+  }
 
   // Polls for both the entry container and the envelope itself — not just
   // the envelope — because the journal's own entries list (a separate query
@@ -64,6 +66,8 @@ export function scrollToFutureLetter(letterId: string, sourceEntryId: string | n
       }
     }
     if (++attempts < POLL_MAX_ATTEMPTS) window.setTimeout(poll, POLL_INTERVAL_MS);
+    // The envelope was removed from the entry, or the entry was just deleted.
+    else onNotFound();
   };
   poll();
 }

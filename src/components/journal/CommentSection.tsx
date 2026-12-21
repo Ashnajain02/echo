@@ -87,17 +87,17 @@ const CommentSection: React.FC<CommentSectionProps> = ({
     <div className={className}>
       <Collapsible open={isOpen} onOpenChange={setIsOpen}>
         <CollapsibleTrigger asChild>
-          <div className="flex items-center justify-between mb-4 cursor-pointer hover:bg-muted/30 p-2 rounded-md">
+          <button type="button" className="w-full text-left flex items-center justify-between mb-4 cursor-pointer hover:bg-muted/30 p-2 rounded-md">
             <div className="flex items-center gap-2">
               <MessageCircle className="h-4 w-4" />
-              <h4 className="font-medium">
+              <span className="font-medium">
                 {comments.length > 0
                   ? `Notes (${comments.length})`
                   : 'Notes'}
-              </h4>
+              </span>
             </div>
             {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </div>
+          </button>
         </CollapsibleTrigger>
         
         <CollapsibleContent>
@@ -109,7 +109,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({
                   className="p-3 bg-muted rounded-md border border-border"
                 >
                   <div className="flex justify-between">
-                    <div className="text-sm mb-2">{comment.content}</div>
+                    <div className="text-sm mb-2 whitespace-pre-wrap">{comment.content}</div>
                     {onDeleteComment && (
                       <Button
                         variant="ghost"

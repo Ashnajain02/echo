@@ -56,7 +56,7 @@ function start(): void {
   posthog.init(POSTHOG_KEY, {
     api_host: POSTHOG_HOST,
     person_profiles: 'identified_only', // don't create profiles for anonymous/logged-out visitors
-    capture_pageview: true,
+    capture_pageview: 'history_change', // every page, not only the first one loaded
     capture_pageleave: true, // required for accurate time-on-page
     disable_session_recording: true, // see file header — non-negotiable for this app
     autocapture: {

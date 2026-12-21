@@ -9,18 +9,24 @@ interface Limit {
 
 /**
  * Counts a request against each limit and returns whether all of them allow it.
- * If the counter itself is broken the request goes through: a database problem
- * shouldn't switch the feature off.
+ * If the counter itself is broken the request goes through, since a database
+ * problem shouldn't switch the feature off, unless `refuseIfBroken` is set.
  */
-export async function isWithinLimits(admin: SupabaseClient, limits: Limit[]): Promise<boolean> {
+export async function isWithinLimits(
+  admin: SupabaseClient,
+  limits: Limit[],
+  { refuseIfBroken = false } = {},
+): Promise<boolean> {
   for (const { bucket, max, windowSeconds } of limits) {
     const { data, error } = await admin.rpc("consume_rate_limit", {
       p_bucket: bucket,
       p_limit: max,
       p_window_seconds: windowSeconds,
     });
-    if (error) console.error("Rate limit check failed:", error.message);
-    else if (data === false) return false;
+    if (error) {
+      console.error("Rate limit check failed:", error.message);
+      if (refuseIfBroken) return false;
+    } else if (data === false) return false;
   }
   return true;
 }

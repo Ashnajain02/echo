@@ -4,6 +4,7 @@ import { useFutureLetterArrivals } from '@/hooks/useFutureLetters';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import FutureLetterCard from './FutureLetterCard';
 import { FutureLetterEnvelope } from './FutureLetterEnvelope';
+import { useReplyDrafts } from './useReplyDrafts';
 import { scrollToFutureLetter } from './scrollToFutureLetter';
 
 /**
@@ -14,25 +15,20 @@ import { scrollToFutureLetter } from './scrollToFutureLetter';
  * feed doing the finding. This is a single continuous scroll page (see
  * DayNavigator/ScrollEntry) so "jump to" is a scroll, not a navigation.
  *
- * The one case that can't jump anywhere: a letter whose source entry was
- * deleted (`source_entry_id` is nullable — see the future_letters migration)
- * has no envelope left to scroll to. That still opens right here, in a
+ * A letter whose entry was deleted, or whose envelope was removed from its
+ * entry, has nothing to scroll to. That still opens right here, in a
  * dialog, exactly as this banner used to work for every letter.
  */
 const FutureLetterArrivalBanner: React.FC = () => {
+  const { replyDrafts, onReplyDraftChange } = useReplyDrafts();
   const { dueLetters, openLetter, saveReply } = useFutureLetterArrivals();
 
-  // Only ever holds an orphaned letter (no sourceEntryId) — the fallback
-  // path. A normal letter never touches this state; scrollToFutureLetter
+  // Only ever holds a letter with no envelope on the page — the fallback path. A normal letter never touches this state; scrollToFutureLetter
   // finds and opens it directly on the entry page.
   const [orphanedLetter, setOrphanedLetter] = useState<FutureLetter | null>(null);
 
   const handleRowClick = useCallback((letter: FutureLetter) => {
-    if (!letter.sourceEntryId) {
-      setOrphanedLetter(letter);
-      return;
-    }
-    scrollToFutureLetter(letter.id, letter.sourceEntryId);
+    scrollToFutureLetter(letter.id, letter.sourceEntryId, () => setOrphanedLetter(letter));
   }, []);
 
   const handleOpen = useCallback(
@@ -89,6 +85,8 @@ const FutureLetterArrivalBanner: React.FC = () => {
               letter={orphanedLetter}
               onOpen={handleOpen}
               onSaveReply={handleSaveReply}
+              replyDraft={replyDrafts[orphanedLetter.id]}
+              onReplyDraftChange={onReplyDraftChange}
             />
           )}
         </DialogContent>
