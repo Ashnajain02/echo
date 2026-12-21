@@ -1,5 +1,5 @@
-
 import { WeatherData } from "@/types";
+import { logger } from "@/lib/logger";
 
 /**
  * Gets the current user location using the Geolocation API
@@ -17,7 +17,6 @@ export const getUserLocation = (): Promise<GeolocationCoordinates> => {
         resolve(position.coords);
       },
       (error) => {
-        console.error('Geolocation error:', error);
         let errorMsg = "Location access denied";
         
         switch(error.code) {
@@ -36,21 +35,13 @@ export const getUserLocation = (): Promise<GeolocationCoordinates> => {
         reject(new Error(errorMsg));
       },
       {
-        enableHighAccuracy: true,
-        timeout: 5000,
+        // City-level is enough for weather, and is quicker and less likely to time out.
+        enableHighAccuracy: false,
+        timeout: 10000,
         maximumAge: 60000
       }
     );
   });
-};
-
-/**
- * Default coordinates to use as fallback when user location cannot be obtained
- * Note: We'll still get weather data but won't display the location name
- */
-export const DEFAULT_COORDINATES = {
-  lat: 40.7831, 
-  lon: -73.9712 // Manhattan, NYC
 };
 
 /**
@@ -61,23 +52,8 @@ export const DEFAULT_COORDINATES = {
  */
 export const getLocationNameFromCoordinates = async (lat: number, lon: number): Promise<string | null> => {
   try {
-    // Check if these are the default coordinates
-    const isDefaultLocation = 
-      Math.abs(lat - DEFAULT_COORDINATES.lat) < 0.001 && 
-      Math.abs(lon - DEFAULT_COORDINATES.lon) < 0.001;
-    
-    // If these are default coordinates, don't fetch the location name
-    if (isDefaultLocation) {
-      return null;
-    }
-    
     const response = await fetch(
       `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`,
-      {
-        headers: {
-          'User-Agent': 'WeatherJournal App'
-        }
-      }
     );
     
     if (!response.ok) {
@@ -98,12 +74,13 @@ export const getLocationNameFromCoordinates = async (lat: number, lon: number): 
       address.state;
     
     if (locationName) {
-      return `${locationName}, ${address.state || address.country_code?.toUpperCase() || ''}`.trim();
+      const region = address.state || address.country_code?.toUpperCase();
+      return region && region !== locationName ? `${locationName}, ${region}` : locationName;
     } else {
       return data.display_name.split(',').slice(0, 2).join(',');
     }
   } catch (error) {
-    console.error('Error getting location name:', error);
+    logger.warn('weatherUtils', 'failed to get location name:', error);
     return null;
   }
 };
@@ -118,12 +95,12 @@ export const getWeatherForLocation = async (lat: number, lon: number): Promise<W
     fetch(
       `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&temperature_unit=celsius`
     ).then(async (res) => {
-      if (!res.ok) throw new Error(`Weather API error: ${res.status}`);
+      if (!res.ok) throw new Error("Couldn't get the weather. Please try again.");
       return res.json();
     }),
     // Location fetch is non-critical — gracefully return null on failure
     getLocationNameFromCoordinates(lat, lon).catch((err) => {
-      console.warn('Location name fetch failed, continuing without it:', err);
+      logger.warn('weatherUtils', 'continuing without a location name:', err);
       return null;
     })
   ]);

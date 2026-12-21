@@ -10,7 +10,7 @@ import { reportError } from './analytics';
  * - `error` passes through to the console AND forwards to PostHog (see
  *   reportError in ./analytics) — this is the one place that happens, so a
  *   real error monitor (Sentry/Datadog) can replace or supplement it later
- *   without touching any of the ~40 call sites across the app.
+ *   without touching the call sites across the app.
  *
  * Usage:
  *   import { logger } from '@/lib/logger';

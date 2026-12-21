@@ -4,13 +4,14 @@ import { Search } from 'lucide-react';
 import { useJournal } from '@/contexts/JournalContext';
 import { JournalEntry } from '@/types';
 import ScrollEntry from '@/components/shared/ScrollEntry';
+import EntriesLoadError from '@/components/shared/EntriesLoadError';
 import SearchFilterBar from './SearchFilterBar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import FutureLetterArrivalBanner from '@/components/journal/future-letters/FutureLetterArrivalBanner';
 
 const DayNavigator: React.FC = () => {
   const isMobile = useIsMobile();
-  const { entries } = useJournal();
+  const { entries, loadFailed, retryLoad } = useJournal();
 
   // Search state
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -33,6 +34,16 @@ const DayNavigator: React.FC = () => {
   const handleSearchActiveChange = useCallback((active: boolean) => {
     setIsSearchActive(active);
   }, []);
+
+  const handleSearchToggle = () => {
+    // Closing the bar also drops its filter, which would otherwise keep hiding
+    // entries with nothing on screen to say so.
+    if (isSearchOpen) {
+      setIsSearchActive(false);
+      setMatchedEntries([]);
+    }
+    setIsSearchOpen(!isSearchOpen);
+  };
 
   const navHeight = isMobile ? 56 : 64;
 
@@ -66,6 +77,8 @@ const DayNavigator: React.FC = () => {
             <ScrollEntry key={entry.id} entry={entry} />
           ))}
         </div>
+      ) : loadFailed ? (
+        <EntriesLoadError onRetry={retryLoad} />
       ) : (
         <div className="flex-1 flex items-center justify-center">
           <p className="text-muted-foreground">
@@ -80,7 +93,7 @@ const DayNavigator: React.FC = () => {
           than flush at top-6 like "+" is flush at bottom-6, since a nav bar
           (unlike the bottom edge) is actually there to collide with. */}
       <button
-        onClick={() => setIsSearchOpen(prev => !prev)}
+        onClick={handleSearchToggle}
         className={`fixed z-40 right-6 flex items-center justify-center h-14 w-14 rounded-full transition-all bg-card/90 backdrop-blur-sm border border-border shadow-lg hover:bg-card ${isSearchOpen ? 'bg-card border-foreground/20' : ''}`}
         style={{ top: navHeight + 12 }}
         aria-label={isSearchOpen ? 'Close search' : 'Open search'}

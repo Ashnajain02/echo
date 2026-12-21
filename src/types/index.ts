@@ -52,6 +52,8 @@ export interface JournalEntry {
   comments?: JournalComment[];
   reflectionQuestion?: string;
   reflectionAnswer?: string;
+  /** The stored text couldn't be decrypted; `content` is a notice, so never save it. */
+  decryptionFailed?: boolean;
 }
 
 export type FutureLetterKind = 'note' | 'question';

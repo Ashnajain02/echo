@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { JournalEntry as JournalEntryType } from '@/types';
-import JournalEntryView from '@/components/JournalEntry';
+import JournalEntryFullView from '@/components/journal/JournalEntryFullView';
 import { formatTimeAgo } from '@/utils/timeAgo';
 
 interface ScrollEntryProps {
@@ -10,8 +10,8 @@ interface ScrollEntryProps {
 }
 
 /**
- * Wraps a JournalEntryView in a full-viewport scroll section.
- * Weather activates only when the entry is scrolled into view (40% threshold),
+ * Wraps a JournalEntryFullView in a full-viewport scroll section.
+ * Weather activates only when the entry is scrolled to the middle of the screen,
  * matching the landing page behavior.
  */
 const ScrollEntry: React.FC<ScrollEntryProps> = ({ entry, isPreview = false, showTimeAgo = false }) => {
@@ -24,7 +24,9 @@ const ScrollEntry: React.FC<ScrollEntryProps> = ({ entry, isPreview = false, sho
 
     const observer = new IntersectionObserver(
       ([e]) => setIsInView(e.isIntersecting),
-      { threshold: 0.4 }
+      // In view = touching the middle band of the screen. A share of the entry
+      // (e.g. 40%) can never be reached by one much taller than the screen.
+      { rootMargin: '-40% 0px -40% 0px' }
     );
 
     observer.observe(el);
@@ -49,9 +51,8 @@ const ScrollEntry: React.FC<ScrollEntryProps> = ({ entry, isPreview = false, sho
             </span>
           </div>
         )}
-        <JournalEntryView
+        <JournalEntryFullView
           entry={entry}
-          isFullView
           isPreview={isPreview}
           initialWeatherEnabled={isInView}
         />

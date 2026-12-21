@@ -1,5 +1,12 @@
-
 {
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "eternal-entries.vercel.app" }],
+      "destination": "https://www.echo-entries.com/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     { "source": "/(.*)", "destination": "/" }
   ]

@@ -1,27 +1,38 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { toast } from 'sonner';
 import { JournalEntry } from '@/types';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { useJournal } from '@/contexts/JournalContext';
+import { useSerialQueue } from '@/hooks/useSerialQueue';
 import { supabase } from '@/integrations/supabase/client';
 import { encryptJournalEntry, decryptJournalEntry } from '@/utils/encryption';
-import { mapDbRowToJournalEntry, buildDbPayload, hasMeaningfulContent, getPlainTextContent } from '@/utils/journalEntryMapper';
+import { mapDbRowToJournalEntry, buildDbPayload, hasMeaningfulContent, hasBodyContent } from '@/utils/journalEntryMapper';
+import { assertRowUpdated, fetchAllRows } from '@/utils/supabaseRows';
+import { removeUnusedImages } from '@/utils/journalImages';
 import { getLocalDate, getUtcTimestamp, getUserTimezone } from '@/utils/dateUtils';
+import { onBeforeSignOut } from '@/lib/beforeSignOut';
 import { logger } from '@/lib/logger';
 
 interface DraftsContextType {
   drafts: JournalEntry[];
-  isLoadingDrafts: boolean;
-  currentDraft: JournalEntry | null;
+  /** Saves now, replacing any pending auto-save. Null if there's nothing to save. Throws on failure. */
   saveDraft: (entry: JournalEntry) => Promise<string | null>;
-  deleteDraft: (draftId: string) => Promise<void>;
+  /** Throws if the draft couldn't be deleted. */
+  deleteDraft: (draft: Pick<JournalEntry, 'id' | 'timestamp'>) => Promise<void>;
+  /** Throws if the entry couldn't be published. */
   publishDraft: (entry: JournalEntry, addToContext: (entry: JournalEntry) => Promise<void>) => Promise<JournalEntry | null>;
-  loadDraft: (draftId: string) => void;
-  clearCurrentDraft: () => void;
   createNewDraft: () => JournalEntry;
-  autoSaveDraft: (entry: JournalEntry, onIdChanged?: (newId: string) => void) => void;
+  autoSaveDraft: (entry: JournalEntry) => void;
   lastAutoSave: Date | null;
-  reloadDrafts: () => void;
+  autoSaveFailed: boolean;
+  /** Forgets the last auto-save's status, for when an editor opens. */
+  resetAutoSaveStatus: () => void;
 }
+
+const AUTO_SAVE_DELAY_MS = 1000;
+
+const isTempId = (id: string) => id.startsWith('draft-');
 
 const DraftsContext = createContext<DraftsContextType | undefined>(undefined);
 
@@ -35,59 +46,90 @@ export function useDrafts(): DraftsContextType {
 
 export function DraftsProvider({ children }: { children: React.ReactNode }) {
   const { authState } = useAuth();
+  // The id, not the user object: auth hands out a new object each time the tab
+  // regains focus, which would otherwise reload every draft.
+  const userId = authState.user?.id;
+  const { entries } = useJournal();
+
   const [drafts, setDrafts] = useState<JournalEntry[]>([]);
-  const [isLoadingDrafts, setIsLoadingDrafts] = useState(false);
-  const [currentDraft, setCurrentDraft] = useState<JournalEntry | null>(null);
   const [lastAutoSave, setLastAutoSave] = useState<Date | null>(null);
-  const autoSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  // Serializes concurrent saveDraft calls (see saveDraft below) — there's
-  // only ever one editor open at a time in this UI, so one lock is enough.
-  const saveDraftLockRef = useRef<Promise<void>>(Promise.resolve());
+  const [autoSaveFailed, setAutoSaveFailed] = useState(false);
+
+  const autoSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingAutoSaveRef = useRef<JournalEntry | null>(null);
+  // Saves, publishes and deletes run strictly one after another. A save checks
+  // for an existing row and then inserts, so two running together could both
+  // insert; a save landing after a delete or publish would undo it.
+  const enqueue = useSerialQueue();
+  // Temp id -> real database id, for new entries that have been saved.
+  const savedIdsRef = useRef(new Map<string, string>());
+  // Drafts that were published or deleted here. Late saves to them are dropped.
+  const closedIdsRef = useRef(new Set<string>());
+
+  const contentsRef = useRef<JournalEntry[]>([]);
+  contentsRef.current = [...entries, ...drafts];
+
+  const cancelAutoSave = useCallback(() => {
+    if (autoSaveTimeoutRef.current) clearTimeout(autoSaveTimeoutRef.current);
+    autoSaveTimeoutRef.current = null;
+    pendingAutoSaveRef.current = null;
+  }, []);
 
   // ── Load drafts from DB ──
 
-  const loadDrafts = useCallback(async () => {
-    if (!authState.user) return;
-
-    setIsLoadingDrafts(true);
-    try {
-      const { data, error } = await supabase
-        .from('journal_entries')
-        .select('*')
-        .eq('user_id', authState.user.id)
-        .eq('status', 'draft')
-        .order('updated_at', { ascending: false, nullsFirst: false });
-
-      if (error) throw error;
-
-      const decryptedDrafts: JournalEntry[] = [];
-      for (const row of data || []) {
-        const journalEntry = mapDbRowToJournalEntry(row);
-        const decrypted = await decryptJournalEntry(journalEntry, authState.user.id);
-        decryptedDrafts.push(decrypted);
-      }
-
-      setDrafts(decryptedDrafts);
-    } catch (error: unknown) {
-      logger.error('DraftsContext', 'failed to load drafts:', error);
-    } finally {
-      setIsLoadingDrafts(false);
-    }
-  }, [authState.user]);
-
   useEffect(() => {
-    if (authState.user) {
-      loadDrafts();
-    } else {
-      setDrafts([]);
-    }
-  }, [authState.user, loadDrafts]);
+    savedIdsRef.current.clear();
+    closedIdsRef.current.clear();
+    cancelAutoSave();
+    setDrafts([]);
+    setLastAutoSave(null);
+    setAutoSaveFailed(false);
+    if (!userId) return;
+
+    let cancelled = false;
+    const loadDrafts = async () => {
+      try {
+        const rows = await fetchAllRows((from, to) =>
+          supabase
+            .from('journal_entries')
+            .select('*')
+            .eq('user_id', userId)
+            .eq('status', 'draft')
+            .order('updated_at', { ascending: false, nullsFirst: false })
+            .order('id')
+            .range(from, to),
+        );
+
+        const results = await Promise.allSettled(
+          rows.map((row) => decryptJournalEntry(mapDbRowToJournalEntry(row), userId)),
+        );
+        if (cancelled) return;
+
+        const loaded = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+        // Keep anything saved while this was loading.
+        setDrafts((prev) => [...prev, ...loaded.filter((d) => !prev.some((p) => p.id === d.id) && !closedIdsRef.current.has(d.id))]);
+
+        // An unreadable draft is left out of the list: opening it would
+        // auto-save the wrong text over the real one.
+        if (loaded.length < rows.length) {
+          toast.error("Some drafts couldn't be opened. They're still saved. Reload the page to try again.");
+        }
+      } catch (error: unknown) {
+        if (cancelled) return;
+        logger.error('DraftsContext', 'failed to load drafts:', error);
+        toast.error("Couldn't load your drafts. Reload the page to try again.");
+      }
+    };
+    loadDrafts();
+
+    return () => { cancelled = true; };
+  }, [userId, cancelAutoSave]);
 
   // ── Create new draft (in-memory only, no DB hit) ──
 
   const createNewDraft = useCallback((): JournalEntry => {
     return {
-      id: `draft-${Date.now()}`,
+      id: `draft-${crypto.randomUUID()}`,
       content: '',
       date: getLocalDate(),
       timestamp: getUtcTimestamp(),
@@ -97,263 +139,194 @@ export function DraftsProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // ── Save draft to DB (insert or update) ──
-  // Returns the real DB id of the saved draft.
+  /** The database id of a draft, or null if it was never saved. */
+  const findSavedId = useCallback(async (draft: Pick<JournalEntry, 'id' | 'timestamp'>): Promise<string | null> => {
+    if (!isTempId(draft.id)) return draft.id;
+    const known = savedIdsRef.current.get(draft.id);
+    if (known) return known;
 
-  const saveDraft = useCallback(async (entry: JournalEntry): Promise<string | null> => {
-    if (!authState.user) return null;
-    if (!hasMeaningfulContent(entry)) return null;
+    // An earlier insert may have worked even though its response was lost.
+    // The start time identifies the draft (there's a unique index on it).
+    const { data, error } = await supabase
+      .from('journal_entries')
+      .select('id')
+      .eq('user_id', userId!)
+      .eq('timestamp_started', draft.timestamp)
+      .eq('status', 'draft')
+      .maybeSingle();
+    if (error) throw error;
+    if (data) savedIdsRef.current.set(draft.id, data.id);
+    return data?.id ?? null;
+  }, [userId]);
 
-    // The temp-id branch below is check-then-act (SELECT for an existing
-    // row, INSERT if none) — not atomic. A debounced autosave already in
-    // flight and an explicit Publish click can both reach that SELECT
-    // before either one's INSERT commits, so both see "no row yet" and
-    // both insert — the exact class of bug
-    // journal_entries_unique_user_draft_timestamp (see migration
-    // 20260117195250) exists to catch. Catching it there just meant one of
-    // the two calls failed with a swallowed unique-violation and its
-    // content silently never made it to the DB. Serializing calls through
-    // this lock closes the race at the root instead: by the time a second
-    // call's SELECT runs, the first has already committed, so it correctly
-    // finds the row and UPDATEs it.
-    const previousSave = saveDraftLockRef.current;
-    let releaseLock!: () => void;
-    saveDraftLockRef.current = new Promise<void>((resolve) => { releaseLock = resolve; });
-    await previousSave;
+  // ── Save draft to DB (insert or update). Only ever called from the queue. ──
 
-    try {
-      const encryptedEntry = await encryptJournalEntry(entry, authState.user.id);
-      const payload = buildDbPayload(entry, encryptedEntry.content);
-      const isTempId = entry.id.startsWith('draft-');
+  const writeDraft = useCallback(async (entry: JournalEntry): Promise<string | null> => {
+    if (!userId || !hasMeaningfulContent(entry)) return null;
+    if (closedIdsRef.current.has(entry.id)) return null;
 
-      if (!isTempId) {
-        // Already has a real DB id — just update
-        const { error } = await supabase
-          .from('journal_entries')
-          .update({ ...payload, updated_at: new Date().toISOString() })
-          .eq('id', entry.id);
+    const encrypted = await encryptJournalEntry(entry, userId);
+    const payload = buildDbPayload(entry, encrypted.content);
+    const updatedAt = new Date().toISOString();
 
-        if (error) throw error;
-
-        const saved = { ...entry, updatedAt: Date.now() };
-        setDrafts(prev => [saved, ...prev.filter(d => d.id !== entry.id)]);
-        setLastAutoSave(new Date());
-        return entry.id;
-      }
-
-      // Temp id — check if a draft row already exists for this timestamp
-      // (handles the case where a previous save created a row but the callback
-      // to update the in-memory id hasn't fired yet)
-      const { data: existing } = await supabase
+    let savedId = await findSavedId(entry);
+    if (savedId) {
+      const { data, error } = await supabase
         .from('journal_entries')
-        .select('id')
-        .eq('user_id', authState.user.id)
-        .eq('timestamp_started', entry.timestamp)
+        .update({ ...payload, updated_at: updatedAt })
+        .eq('id', savedId)
+        .eq('user_id', userId)
         .eq('status', 'draft')
-        .maybeSingle();
-
-      let savedId: string;
-
-      if (existing) {
-        const { error } = await supabase
-          .from('journal_entries')
-          .update({ ...payload, updated_at: new Date().toISOString() })
-          .eq('id', existing.id);
-        if (error) throw error;
-        savedId = existing.id;
-      } else {
-        const { data, error } = await supabase
-          .from('journal_entries')
-          .insert({
-            user_id: authState.user.id,
-            ...payload,
-            status: 'draft',
-            timestamp_started: entry.timestamp,
-            timezone: entry.timezone || getUserTimezone(),
-            updated_at: new Date().toISOString(),
-          })
-          .select('id, created_at')
-          .single();
-        if (error) throw error;
-        savedId = data.id;
-      }
-
-      const saved = { ...entry, id: savedId, updatedAt: Date.now() };
-      setDrafts(prev => [saved, ...prev.filter(d => d.id !== savedId && d.id !== entry.id)]);
-      setCurrentDraft(saved);
-      setLastAutoSave(new Date());
-      return savedId;
-    } catch (error: unknown) {
-      logger.error('DraftsContext', 'failed to save draft:', error);
-      return null;
-    } finally {
-      releaseLock();
+        .select('id');
+      if (error) throw error;
+      assertRowUpdated(data, 'This draft was published or deleted somewhere else. Copy your text before closing.');
+    } else {
+      const { data, error } = await supabase
+        .from('journal_entries')
+        .insert({
+          user_id: userId,
+          ...payload,
+          status: 'draft',
+          timestamp_started: entry.timestamp,
+          timezone: entry.timezone || getUserTimezone(),
+          updated_at: updatedAt,
+        })
+        .select('id')
+        .single();
+      if (error) throw error;
+      savedId = data.id;
+      savedIdsRef.current.set(entry.id, savedId);
     }
-  }, [authState.user]);
+
+    const saved: JournalEntry = { ...entry, id: savedId, updatedAt: Date.now() };
+    setDrafts(prev => [saved, ...prev.filter(d => d.id !== savedId)]);
+    setLastAutoSave(new Date());
+    setAutoSaveFailed(false);
+    return savedId;
+  }, [userId, findSavedId]);
+
+  const saveDraft = useCallback((entry: JournalEntry): Promise<string | null> => {
+    cancelAutoSave();
+    return enqueue(() => writeDraft(entry));
+  }, [cancelAutoSave, enqueue, writeDraft]);
 
   // ── Auto-save (debounced 1s) ──
 
-  const autoSaveDraft = useCallback((entry: JournalEntry, onIdChanged?: (newId: string) => void) => {
-    if (autoSaveTimeoutRef.current) clearTimeout(autoSaveTimeoutRef.current);
-
-    autoSaveTimeoutRef.current = setTimeout(async () => {
-      const savedId = await saveDraft(entry);
-      if (savedId && entry.id.startsWith('draft-') && savedId !== entry.id) {
-        onIdChanged?.(savedId);
-      }
-    }, 1000);
+  const flushAutoSave = useCallback(async () => {
+    const entry = pendingAutoSaveRef.current;
+    if (!entry) return;
+    try {
+      await saveDraft(entry);
+    } catch (error: unknown) {
+      logger.error('DraftsContext', 'failed to auto-save draft:', error);
+      setAutoSaveFailed(true);
+    }
   }, [saveDraft]);
+
+  const autoSaveDraft = useCallback((entry: JournalEntry) => {
+    cancelAutoSave();
+    if (closedIdsRef.current.has(entry.id) || !hasMeaningfulContent(entry)) return;
+    pendingAutoSaveRef.current = entry;
+    autoSaveTimeoutRef.current = setTimeout(flushAutoSave, AUTO_SAVE_DELAY_MS);
+  }, [cancelAutoSave, flushAutoSave]);
+
+  // Save right away when the tab is hidden or closed, rather than losing
+  // whatever was typed in the last second.
+  useEffect(() => {
+    const handleHidden = () => {
+      if (document.visibilityState === 'hidden') flushAutoSave();
+    };
+    document.addEventListener('visibilitychange', handleHidden);
+    window.addEventListener('pagehide', flushAutoSave);
+    const unregister = onBeforeSignOut(flushAutoSave);
+    return () => {
+      unregister();
+      document.removeEventListener('visibilitychange', handleHidden);
+      window.removeEventListener('pagehide', flushAutoSave);
+    };
+  }, [flushAutoSave]);
+
+  useEffect(() => cancelAutoSave, [cancelAutoSave]);
+
+  const resetAutoSaveStatus = useCallback(() => {
+    setLastAutoSave(null);
+    setAutoSaveFailed(false);
+  }, []);
 
   // ── Delete draft ──
 
-  const deleteDraft = useCallback(async (draftId: string) => {
-    if (!authState.user) return;
-
-    if (autoSaveTimeoutRef.current) clearTimeout(autoSaveTimeoutRef.current);
-
-    // If it's a temp id that was never saved, just clear local state
-    if (draftId.startsWith('draft-')) {
-      // Check if it was saved to DB by looking it up
-      const { data: existing } = await supabase
-        .from('journal_entries')
-        .select('id')
-        .eq('user_id', authState.user.id)
-        .eq('status', 'draft')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (!existing) {
-        // Never saved — just clear local state
-        setDrafts(prev => prev.filter(d => d.id !== draftId));
-        setCurrentDraft(null);
-        return;
-      }
-      // Was saved — delete from DB using real id
-      draftId = existing.id;
-    }
-
-    try {
-      const { error } = await supabase
-        .from('journal_entries')
-        .delete()
-        .eq('id', draftId);
-
-      if (error) throw error;
-
-      setDrafts(prev => prev.filter(d => d.id !== draftId));
-      if (currentDraft?.id === draftId) setCurrentDraft(null);
-
-    } catch (error: unknown) {
-      logger.error('DraftsContext', 'failed to delete draft:', error);
-    }
-  }, [authState.user, currentDraft]);
-
-  // ── Publish draft ──
-  // Simple flow: cancel auto-save → ensure draft is saved → flip status to published.
-
-  const publishDraft = useCallback(async (entry: JournalEntry, addToContext: (entry: JournalEntry) => Promise<void>): Promise<JournalEntry | null> => {
-    if (!authState.user) return null;
-
-    if (!getPlainTextContent(entry.content)) {
-      return null;
-    }
-
-    // 1. Cancel any pending auto-save
-    if (autoSaveTimeoutRef.current) clearTimeout(autoSaveTimeoutRef.current);
-
-    try {
-      // 2. Ensure draft is saved to DB with latest content (synchronous final save)
-      const savedId = await saveDraft(entry);
+  const deleteDraft = useCallback((draft: Pick<JournalEntry, 'id' | 'timestamp'>): Promise<void> => {
+    cancelAutoSave();
+    return enqueue(async () => {
+      if (!userId) return;
+      const savedId = await findSavedId(draft);
 
       if (savedId) {
-        // 3. Draft exists in DB — just flip status to published
-        const encryptedEntry = await encryptJournalEntry(entry, authState.user.id);
-        const payload = buildDbPayload(entry, encryptedEntry.content);
-
         const { error } = await supabase
           .from('journal_entries')
-          .update({ ...payload, status: 'published', updated_at: new Date().toISOString() })
-          .eq('id', savedId);
-
+          .delete()
+          .eq('id', savedId)
+          .eq('user_id', userId)
+          .eq('status', 'draft');
         if (error) throw error;
-
-        const publishedEntry: JournalEntry = { ...entry, id: savedId };
-        await addToContext(publishedEntry);
-        setDrafts(prev => prev.filter(d => d.id !== savedId && d.id !== entry.id));
-        setCurrentDraft(null);
-        return publishedEntry;
-      } else {
-        // saveDraft returned null (no meaningful content or already handled)
-        // Insert directly as published
-        const encryptedEntry = await encryptJournalEntry(entry, authState.user.id);
-        const payload = buildDbPayload(entry, encryptedEntry.content);
-
-        const { data, error } = await supabase
-          .from('journal_entries')
-          .insert([{
-            user_id: authState.user.id,
-            ...payload,
-            status: 'published',
-            timestamp_started: entry.timestamp,
-            timezone: entry.timezone || getUserTimezone(),
-          }])
-          .select()
-          .single();
-
-        if (error) throw error;
-
-        const publishedEntry: JournalEntry = {
-          ...entry,
-          id: data.id,
-          createdAt: new Date(data.created_at).getTime(),
-        };
-        await addToContext(publishedEntry);
-        setDrafts(prev => prev.filter(d => d.id !== entry.id));
-        setCurrentDraft(null);
-        return publishedEntry;
+        closedIdsRef.current.add(savedId);
       }
-    } catch (error: unknown) {
-      logger.error('DraftsContext', 'failed to publish draft:', error);
-      return null;
-    }
-  }, [authState.user, saveDraft]);
+      closedIdsRef.current.add(draft.id);
+      setDrafts(prev => prev.filter(d => d.id !== savedId));
 
-  // ── Load/clear draft ──
+      const deleted = contentsRef.current.find((d) => d.id === savedId);
+      if (deleted) void removeUnusedImages(deleted, contentsRef.current, userId);
+    });
+  }, [userId, cancelAutoSave, enqueue, findSavedId]);
 
-  const loadDraft = useCallback((draftId: string) => {
-    const draft = drafts.find(d => d.id === draftId);
-    if (draft) {
-      setCurrentDraft(draft);
-    }
-  }, [drafts]);
+  // ── Publish draft ──
+  // Make sure the row exists, then write the final text and the published
+  // status together. Safe to repeat: a retry finds the same row.
 
-  const clearCurrentDraft = useCallback(() => {
-    if (autoSaveTimeoutRef.current) clearTimeout(autoSaveTimeoutRef.current);
-    setCurrentDraft(null);
-  }, []);
+  const publishDraft = useCallback((
+    entry: JournalEntry,
+    addToContext: (entry: JournalEntry) => Promise<void>,
+  ): Promise<JournalEntry | null> => {
+    cancelAutoSave();
+    return enqueue(async () => {
+      if (!userId || !hasBodyContent(entry.content)) return null;
 
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (autoSaveTimeoutRef.current) clearTimeout(autoSaveTimeoutRef.current);
-    };
-  }, []);
+      const savedId = (await findSavedId(entry)) ?? (await writeDraft(entry));
+      if (!savedId) throw new Error("Couldn't publish your entry. Please try again.");
 
-  const value: DraftsContextType = {
+      const encrypted = await encryptJournalEntry(entry, userId);
+      const { data, error } = await supabase
+        .from('journal_entries')
+        .update({
+          ...buildDbPayload(entry, encrypted.content),
+          status: 'published',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', savedId)
+        .eq('user_id', userId)
+        .select('id');
+      if (error) throw error;
+      assertRowUpdated(data, 'This draft was deleted somewhere else. Copy your text before closing.');
+
+      closedIdsRef.current.add(entry.id).add(savedId);
+      const published: JournalEntry = { ...entry, id: savedId };
+      await addToContext(published);
+      setDrafts(prev => prev.filter(d => d.id !== savedId));
+      return published;
+    });
+  }, [userId, cancelAutoSave, enqueue, findSavedId, writeDraft]);
+
+  const value = useMemo<DraftsContextType>(() => ({
     drafts,
-    isLoadingDrafts,
-    currentDraft,
     saveDraft,
     deleteDraft,
     publishDraft,
-    loadDraft,
-    clearCurrentDraft,
     createNewDraft,
     autoSaveDraft,
     lastAutoSave,
-    reloadDrafts: loadDrafts,
-  };
+    autoSaveFailed,
+    resetAutoSaveStatus,
+  }), [drafts, saveDraft, deleteDraft, publishDraft, createNewDraft, autoSaveDraft, lastAutoSave, autoSaveFailed, resetAutoSaveStatus]);
 
   return (
     <DraftsContext.Provider value={value}>

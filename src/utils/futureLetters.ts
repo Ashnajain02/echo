@@ -6,10 +6,12 @@
  * message/reply are client-side encrypted with the same primitives as entry
  * content (see @/utils/encryption) — same trust level as an entry itself.
  */
+import { addMonths } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { encryptText, decryptText } from '@/utils/encryption';
 import type { FutureLetter, FutureLetterKind } from '@/types';
 import type { Database } from '@/integrations/supabase/types';
+import { assertRowUpdated, fetchAllRows } from '@/utils/supabaseRows';
 import { logger } from '@/lib/logger';
 
 type FutureLetterRow = Database['public']['Tables']['future_letters']['Row'];
@@ -32,9 +34,8 @@ export function defaultDeliveryDate(from: Date = new Date()): string {
     return new Date(from.getTime() + DEV_DELIVERY_DELAY_MS).toISOString();
   }
 
-  const deliver = new Date(from);
-  deliver.setMonth(deliver.getMonth() + DELIVERY_MONTHS_OUT);
-  return deliver.toISOString();
+  // addMonths clamps to the end of shorter months (31 Aug -> 28 Feb, not 3 Mar).
+  return addMonths(from, DELIVERY_MONTHS_OUT).toISOString();
 }
 
 function mapRow(row: FutureLetterRow, decryptedMessage: string, decryptedReply?: string): FutureLetter {
@@ -57,38 +58,41 @@ async function decryptRow(row: FutureLetterRow, userId: string): Promise<FutureL
   return mapRow(row, message, reply);
 }
 
-/** Creates a sealed letter for `sourceEntryId`, with a random delivery date unless one is given. */
+/** Decrypts rows, leaving out (but logging) any that can't be unlocked. */
+async function decryptRows(rows: FutureLetterRow[], userId: string): Promise<FutureLetter[]> {
+  const results = await Promise.allSettled(rows.map((row) => decryptRow(row, userId)));
+  return results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+}
+
+const UNIQUE_VIOLATION = '23505';
+
+/**
+ * Creates a sealed letter. `id` is chosen by the caller and stays the same on
+ * a retry, so a letter whose first attempt did reach the database isn't sent
+ * twice.
+ */
 export async function createFutureLetter(params: {
+  id: string;
   userId: string;
   sourceEntryId: string;
   kind: FutureLetterKind;
   message: string;
   deliverAt?: string;
-}): Promise<FutureLetter | null> {
-  const { userId, sourceEntryId, kind, message } = params;
+}): Promise<FutureLetter> {
+  const { id, userId, sourceEntryId, kind, message } = params;
   const deliverAt = params.deliverAt ?? defaultDeliveryDate();
 
-  try {
-    const messageEncrypted = await encryptText(message, userId);
-    const { data, error } = await supabase
-      .from('future_letters')
-      .insert({
-        user_id: userId,
-        source_entry_id: sourceEntryId,
-        kind,
-        message_encrypted: messageEncrypted,
-        deliver_at: deliverAt,
-      })
-      .select()
-      .single();
+  const { error } = await supabase.from('future_letters').insert({
+    id,
+    user_id: userId,
+    source_entry_id: sourceEntryId,
+    kind,
+    message_encrypted: await encryptText(message, userId),
+    deliver_at: deliverAt,
+  });
+  if (error && error.code !== UNIQUE_VIOLATION) throw error;
 
-    if (error) throw error;
-    // We already have the plaintext message in hand — no need to decrypt it back.
-    return mapRow(data, message);
-  } catch (error) {
-    logger.error('futureLetters', 'failed to create future letter:', error);
-    return null;
-  }
+  return { id, sourceEntryId, kind, message, deliverAt, createdAt: Date.now() };
 }
 
 /**
@@ -113,23 +117,27 @@ export async function fetchDueLetters(userId: string): Promise<FutureLetter[]> {
     logger.error('futureLetters', 'failed to fetch due letters:', error);
     throw error;
   }
-  return Promise.all((data || []).map((row) => decryptRow(row, userId)));
+  return decryptRows(data || [], userId);
 }
 
-/** All letters (any status) written from a given entry — the entry's permanent archive. */
-export async function fetchLettersForEntry(userId: string, entryId: string): Promise<FutureLetter[]> {
-  const { data, error } = await supabase
-    .from('future_letters')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('source_entry_id', entryId)
-    .order('created_at', { ascending: true });
-
-  if (error) {
-    logger.error('futureLetters', 'failed to fetch letters for entry:', error);
+/** Every letter that belongs to an entry, oldest first. Callers pick out the ones they need. */
+export async function fetchAttachedLetters(userId: string): Promise<FutureLetter[]> {
+  try {
+    const rows = await fetchAllRows((from, to) =>
+      supabase
+        .from('future_letters')
+        .select('*')
+        .eq('user_id', userId)
+        .not('source_entry_id', 'is', null)
+        .order('created_at', { ascending: true })
+        .order('id')
+        .range(from, to),
+    );
+    return decryptRows(rows, userId);
+  } catch (error) {
+    logger.error('futureLetters', 'failed to fetch letters:', error);
     throw error;
   }
-  return Promise.all((data || []).map((row) => decryptRow(row, userId)));
 }
 
 /**
@@ -155,20 +163,41 @@ export async function markLetterOpened(letterId: string, userId: string): Promis
 
 export async function saveLetterReply(letterId: string, reply: string, userId: string): Promise<void> {
   const replyEncrypted = await encryptText(reply, userId);
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('future_letters')
     .update({ reply_encrypted: replyEncrypted, replied_at: new Date().toISOString() })
     .eq('id', letterId)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .select('id');
 
   if (error) {
     logger.error('futureLetters', 'failed to save letter reply:', error);
     throw error;
   }
+  assertRowUpdated(data, 'This letter no longer exists, so your reply was not saved.');
+}
+
+/** A repeatable id for a letter sealed before letters were given ids (see futureLetterNode.ts). */
+async function deriveLetterId(...parts: string[]): Promise<string> {
+  const bytes = new TextEncoder().encode(parts.join('\n'));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 16);
+  hash[6] = (hash[6] & 0x0f) | 0x80;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
+  const hex = Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
+interface ProcessedLetters {
+  content: string;
+  created: FutureLetter[];
+  /** Sealed letters that couldn't be sent. They stay pending in the content. */
+  failed: number;
+  /** Letters with text that were never sealed. They stay in the content for later. */
+  unsealed: number;
 }
 
 /**
- * Scans saved entry content for un-processed future-letter chips (see
+ * Scans saved entry content for sealed letters that haven't been sent yet (see
  * futureLetterNode.ts), creates a future_letters row for each, and returns
  * the content with those chips flagged `data-created` and stripped of their
  * `data-message` attribute — so a chip is only ever sent once, even across
@@ -178,29 +207,49 @@ export async function processPendingFutureLetters(
   content: string,
   sourceEntryId: string,
   userId: string,
-): Promise<{ content: string; created: FutureLetter[] }> {
+): Promise<ProcessedLetters> {
+  const created: FutureLetter[] = [];
+  let failed = 0;
+  let unsealed = 0;
   if (!content || !content.includes('data-future-letter')) {
-    return { content, created: [] };
+    return { content, created, failed, unsealed };
   }
 
   const doc = new DOMParser().parseFromString(content, 'text/html');
   const chips = Array.from(doc.querySelectorAll('div[data-future-letter]:not([data-created])'));
-  const created: FutureLetter[] = [];
+  const usedIds = new Set<string>();
 
-  for (const chip of chips) {
+  for (const [index, chip] of chips.entries()) {
     const kind = (chip.getAttribute('data-kind') as FutureLetterKind) || 'note';
-    const message = chip.getAttribute('data-message') || '';
-    if (!message.trim()) continue;
+    const message = chip.getAttribute('data-message')?.trim();
+    if (!message) continue;
+    if (chip.getAttribute('data-sealed') === 'false') {
+      unsealed += 1;
+      continue;
+    }
 
-    const letter = await createFutureLetter({ userId, sourceEntryId, kind, message: message.trim() });
-    if (letter) {
-      created.push(letter);
+    try {
+      let id = chip.getAttribute('data-letter-id');
+      // A chip that was copied and pasted carries the same id as the original.
+      if (!id || usedIds.has(id)) {
+        id = await deriveLetterId(sourceEntryId, id ?? '', String(index), message);
+      }
+      usedIds.add(id);
+
+      created.push(await createFutureLetter({ id, userId, sourceEntryId, kind, message }));
       chip.setAttribute('data-created', 'true');
-      chip.setAttribute('data-letter-id', letter.id);
+      chip.setAttribute('data-letter-id', id);
       chip.removeAttribute('data-message');
+    } catch (error) {
+      logger.error('futureLetters', 'failed to create future letter:', error);
+      failed += 1;
     }
   }
 
-  if (created.length === 0) return { content, created: [] };
-  return { content: doc.body.innerHTML, created };
+  return {
+    content: created.length > 0 ? doc.body.innerHTML : content,
+    created,
+    failed,
+    unsealed,
+  };
 }

@@ -1,18 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useJournal } from '@/contexts/JournalContext';
-import { supabase } from '@/integrations/supabase/client';
-import type { JournalEntry, TemperatureUnit } from '@/types';
+import { useUserPreferences } from '@/hooks/useUserPreferences';
+import { useDrafts } from '@/contexts/DraftsContext';
+import type { JournalEntry } from '@/types';
 import { formatTemperature } from '@/utils/temperature';
+import { getErrorMessage } from '@/lib/errors';
+import { isPlayableTrack } from '@/utils/track';
+import { removeUnusedImages } from '@/utils/journalImages';
 import { logger } from '@/lib/logger';
 import { trackEvent } from '@/lib/analytics';
-
-interface UserPreferences {
-  temperature_unit: TemperatureUnit | null;
-  disable_song_blur: boolean | null;
-  disable_weather_effects: boolean | null;
-}
 
 interface UseEntryStateOptions {
   entry: JournalEntry;
@@ -21,24 +19,15 @@ interface UseEntryStateOptions {
 }
 
 /**
- * Shared state and handlers for a published journal entry. Used by both the
- * card layout (Memories scroll) and the full-view layout (editorial page).
- *
- * Co-locates everything that's "per-entry, shared between layouts":
- *   - edit-mode toggle
- *   - song click-to-play tracking (drives content blur)
- *   - debounced content saving (TipTap checklist toggles, etc.)
- *   - weather-enabled state synced from an intersection observer parent
- *   - user preference fetch (temperature unit, blur preference)
- *   - delete / comment handlers wired to JournalContext
- *
- * Returns are plain React state + callbacks; no JSX. Components compose this
- * with their layout-specific concerns (e.g. the card layout adds its own
- * `useWeatherAnimation` for the in-card animation button).
+ * State and handlers for a published journal entry: edit mode, song click-to-play
+ * (which drives the content blur), debounced saving of checklist changes, and
+ * the delete, note and reflection actions.
  */
 export function useEntryState({ entry, isPreview, initialWeatherEnabled }: UseEntryStateOptions) {
   const { authState } = useAuth();
-  const { deleteEntry, addCommentToEntry, deleteCommentFromEntry, updateEntryContent } = useJournal();
+  const userId = authState.user?.id;
+  const { entries, deleteEntry, addCommentToEntry, deleteCommentFromEntry, updateEntryContent, updateReflection } = useJournal();
+  const { drafts } = useDrafts();
 
   const [isEditing, setIsEditing] = useState(false);
   const [hasClickedToPlay, setHasClickedToPlay] = useState(false);
@@ -46,7 +35,9 @@ export function useEntryState({ entry, isPreview, initialWeatherEnabled }: UseEn
   const [localContent, setLocalContent] = useState(entry.content);
 
   const contentRef = useRef<HTMLDivElement>(null);
-  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Content changed on screen but not yet sent to be saved.
+  const pendingContentRef = useRef<string | null>(null);
   const lastSavedContentRef = useRef(entry.content);
 
   // Latch weather on once the parent observer reports the entry is in view.
@@ -66,78 +57,74 @@ export function useEntryState({ entry, isPreview, initialWeatherEnabled }: UseEn
   // local edits.
   useEffect(() => {
     if (entry.content !== lastSavedContentRef.current) {
-      setLocalContent(entry.content);
       lastSavedContentRef.current = entry.content;
+      if (pendingContentRef.current === null) setLocalContent(entry.content);
     }
   }, [entry.content]);
 
-  // Cleanup debounce timer on unmount.
-  useEffect(() => {
-    return () => {
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    };
-  }, []);
+  const saveRef = useRef(updateEntryContent);
+  saveRef.current = updateEntryContent;
+
+  const flushContent = useCallback(async () => {
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    const content = pendingContentRef.current;
+    if (content === null) return;
+    pendingContentRef.current = null;
+    if (content === lastSavedContentRef.current) return;
+
+    const previous = lastSavedContentRef.current;
+    lastSavedContentRef.current = content;
+    try {
+      await saveRef.current(entry.id, content);
+    } catch (error) {
+      logger.error('useEntryState', 'failed to save inline content edit:', error);
+      toast.error(getErrorMessage(error, "Couldn't save that change. Please try again."));
+      // Put back what's really saved, unless something newer is on screen.
+      if (lastSavedContentRef.current === content) {
+        lastSavedContentRef.current = previous;
+        if (pendingContentRef.current === null) setLocalContent(previous);
+      }
+    }
+  }, [entry.id]);
+
+  // Save a change made just before leaving, rather than dropping it.
+  useEffect(() => () => { void flushContent(); }, [flushContent]);
 
   const handleContentChange = useCallback((newContent: string) => {
     setLocalContent(newContent);
-
+    pendingContentRef.current = newContent;
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(async () => {
-      if (newContent === lastSavedContentRef.current) return;
-      try {
-        await updateEntryContent(entry.id, newContent);
-        lastSavedContentRef.current = newContent;
-      } catch (error) {
-        logger.error('useEntryState', 'failed to save inline content edit:', error);
-        // Roll back optimistic update so the UI doesn't show unsaved state.
-        setLocalContent(lastSavedContentRef.current);
-      }
-    }, 300);
-  }, [entry.id, updateEntryContent]);
+    saveTimeoutRef.current = setTimeout(flushContent, 300);
+  }, [flushContent]);
 
-  // User preferences (temperature unit, blur preference, weather effects).
-  // React Query handles caching + dedupe across multiple entry cards on the
-  // same page.
-  const { data: userProfile } = useQuery<UserPreferences | null>({
-    queryKey: ['user-profile-settings', authState.user?.id],
-    queryFn: async () => {
-      if (!authState.user) return null;
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('temperature_unit, disable_song_blur, disable_weather_effects')
-        .eq('id', authState.user.id)
-        .single();
-      if (error) {
-        logger.error('useEntryState', 'failed to fetch profile preferences:', error);
-        return null;
-      }
-      return data as UserPreferences;
-    },
-    enabled: !!authState.user,
-  });
+  const { preferences } = useUserPreferences();
 
   const shouldBlurContent = useMemo(() => {
-    if (userProfile?.disable_song_blur) return false;
-    return Boolean(entry.track && !hasClickedToPlay);
-  }, [userProfile?.disable_song_blur, entry.track, hasClickedToPlay]);
+    if (preferences?.disable_song_blur) return false;
+    // Only blur when the song can be played; otherwise nothing could unblur it.
+    return isPlayableTrack(entry.track) && !hasClickedToPlay;
+  }, [preferences?.disable_song_blur, entry.track, hasClickedToPlay]);
 
   // Weather is shown once the entry has been scrolled into view at least
   // once (see the latch above), gated by the account-wide "Show weather
   // effects" setting (Settings > Display) — there's no more per-entry
   // override. Which entry actually renders it, if any, is decided by
   // WeatherOverlayContext based on real-time visibility.
-  const weatherEnabled = hasBeenInView && !userProfile?.disable_weather_effects;
+  const weatherEnabled = hasBeenInView && !preferences?.disable_weather_effects;
 
   const formatTemp = useCallback(
-    (celsius: number) => formatTemperature(celsius, userProfile?.temperature_unit ?? undefined),
-    [userProfile?.temperature_unit],
+    (celsius: number) => formatTemperature(celsius, preferences?.temperature_unit ?? undefined),
+    [preferences?.temperature_unit],
   );
 
   // Wire write operations to JournalContext.
-  const handleDelete = useCallback(() => {
+  const handleDelete = useCallback(async () => {
+    // Nothing left to save for an entry that's being deleted.
+    pendingContentRef.current = null;
+    await deleteEntry(entry.id);
     trackEvent('entry_deleted');
-    return deleteEntry(entry.id);
-  }, [deleteEntry, entry.id]);
+    if (userId) void removeUnusedImages(entry, [...entries, ...drafts], userId);
+  }, [deleteEntry, entry, entries, drafts, userId]);
   const handleAddComment = useCallback(
     (content: string) => addCommentToEntry(entry.id, content),
     [addCommentToEntry, entry.id],
@@ -147,9 +134,10 @@ export function useEntryState({ entry, isPreview, initialWeatherEnabled }: UseEn
     [deleteCommentFromEntry, entry.id],
   );
 
-  // ReflectionModule writes directly via its own context-aware handlers.
-  // We retain this callback only because the prop is required by the component.
-  const handleReflectionUpdate = useCallback(async () => {}, []);
+  const handleSaveReflection = useCallback(
+    (question: string | null, answer: string | null) => updateReflection(entry.id, question, answer),
+    [updateReflection, entry.id],
+  );
 
   // Track play state from the TrackClipPlayer; the first click unblurs content.
   const handleTrackPlayStateChange = useCallback((playing: boolean) => {
@@ -182,6 +170,6 @@ export function useEntryState({ entry, isPreview, initialWeatherEnabled }: UseEn
     handleDelete,
     handleAddComment,
     handleDeleteComment,
-    handleReflectionUpdate,
+    handleSaveReflection,
   };
 }

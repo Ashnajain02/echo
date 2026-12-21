@@ -1,6 +1,6 @@
 # Eternal Entries
 
-A private journaling app that captures the full context of a moment — your words, the weather, the song you were listening to, your mood — and encrypts everything client-side before it ever leaves your device.
+A private journaling app that captures the full context of a moment — your words, the weather, the song you were listening to, your mood — and encrypts what you write in the browser before saving it.
 
 ## System Architecture
 
@@ -75,7 +75,10 @@ A private journaling app that captures the full context of a moment — your wor
 | Date/time/timezone | No | Needed for sorting/display |
 | Weather data | No | Needed for weather overlay rendering |
 | Track info | No | Needed for music player rendering |
-| Reflection Q&A | No | Stored server-side for AI features |
+| Reflection answers | Yes (AES-256-GCM) | Answers saved before December 2026 stay plaintext until they're next edited |
+| Reflection questions | No | Returned by `journal-info` |
+| Letters to your future self | Yes (AES-256-GCM) | Delivery date and status are not encrypted |
+| Photos | No | Kept in a private storage bucket only the owner's account can read |
 
 ### Encryption Flow
 
@@ -135,8 +138,9 @@ Cleared on logout
 
 ### Security Properties
 
-- **Client-side only**: Encryption/decryption happens entirely in the browser
-- **Zero-knowledge server**: The server stores ciphertext and cannot decrypt it
+- **Client-side**: Encryption and decryption happen in the browser; the database only receives ciphertext
+- **Not zero-knowledge**: The key is derived from the user's id and a fixed salt that is in this repository. Anyone who has both the database and this code can decrypt entries. The encryption protects against a casual look at the data, not against the operator or a full database leak. Row-level security is what stops users reading each other's entries
+- **AI reflections**: Asking for a reflection question sends that entry's words, mood and song to an AI service through `generate-reflection`. The function doesn't store or log them
 - **Per-entry IV**: Each encryption uses a fresh random 12-byte IV
 - **Key caching**: PBKDF2 derivation runs once per session, not per entry
 - **Metadata queryable**: Unencrypted metadata enables search, filtering, and stats without exposing content
@@ -204,10 +208,14 @@ Returns aggregated journal analytics. Auth: API key (`Bearer echo_xxx`).
     "distribution": { "Clear sky": 37, "Overcast": 14, "Drizzle": 3 }
   },
   "music": { "topArtist": { "artist": "Bon Iver", "count": 8 }, "entriesWithSongs": 45 },
-  "writing": { "totalWords": 28500, "avgWordCount": 385 },
+  "writing": { "totalWords": null, "avgWordCount": null, "longestEntry": null, "entriesWithTasks": null, "entriesWithReflections": 12 },
   "habits": { "activeHabits": 4, "bestHabitStreak": { "name": "Meditate", "streak": 8 } }
 }
 ```
+
+The word and task counts are always `null`: entry text is encrypted, so the server can't count them. Days and hours use the timezone each entry was written in.
+
+Both endpoints allow 60 requests an hour per key.
 
 ### journal-info `GET /functions/v1/journal-info?year=2026&month=3&day=23`
 
@@ -255,16 +263,40 @@ npm install
 npm run dev        # http://localhost:8080
 npm run build      # Production build
 npm run lint       # ESLint
+npm run typecheck  # TypeScript
+npm test           # Vitest
 ```
 
 ### Supabase
 
 ```sh
-npx supabase db push                           # Apply migrations
-npx supabase functions deploy journal-stats    # Deploy edge function
-npx supabase functions deploy journal-info
+npx supabase db push            # Apply migrations first: the functions depend on them
+npx supabase functions deploy   # Then deploy the edge functions
 ```
+
+`20250101000000_baseline.sql` recreates the two tables that were first made in the dashboard, for new environments. The live project already has them, so mark it as applied there once, before the first push:
+
+```sh
+npx supabase migration repair --status applied 20250101000000
+npx supabase db push --dry-run  # Should list only migrations you expect
+```
+
+`supabase/manual/` holds one-off scripts that are never applied automatically.
+
+### Sign-in redirects
+
+Google sign-in, sign-up confirmation and password reset return to the site the user started from, but only if Supabase allows that address. Otherwise they go to the Site URL. Under **Authentication → URL Configuration**:
+
+- Site URL: `https://www.echo-entries.com`
+- Redirect URLs: `https://www.echo-entries.com/**`, and `http://localhost:8080/**` for development
 
 ### Environment
 
-The app connects to Supabase using credentials in `src/integrations/supabase/client.ts`. Edge functions use `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the runtime environment.
+Copy `.env.example` to `.env.local` to use your own Supabase project. **Without it, the app talks to the production database, even under `npm run dev`.**
+
+| Variable | Used by |
+|---|---|
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | The app |
+| `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST` | Product analytics; off when the key is missing |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Edge functions; set by Supabase |
+| `LOVABLE_API_KEY` | The reflection functions; set as a Supabase secret |

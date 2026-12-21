@@ -1,47 +1,40 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createAdminClient } from "../_shared/admin.ts";
+import { createResponder } from "../_shared/http.ts";
+import { getCallerId, isWithinLimits } from "../_shared/rateLimit.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const { preflight, json } = createResponder("POST");
+
+const MAX_QUERY_LENGTH = 200;
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders, status: 204 });
-  }
+  if (req.method === "OPTIONS") return preflight();
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
-    const { query, limit = 8 } = await req.json();
-
+    const { query, limit } = await req.json();
     if (!query || typeof query !== "string") {
-      return new Response(
-        JSON.stringify({ error: "Query parameter is required" }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
+      return json({ error: "Query parameter is required" }, 400);
     }
 
-    const clampedLimit = Math.min(Math.max(1, Number(limit)), 25);
-    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&limit=${clampedLimit}`;
+    // Search runs as the user types, so this has to be generous.
+    const allowed = await isWithinLimits(createAdminClient(), [
+      { bucket: `itunes:caller:${await getCallerId(req)}`, max: 300, windowSeconds: 60 * 60 },
+    ]);
+    if (!allowed) return json({ error: "Too many searches. Please try again later." }, 429);
 
-    const response = await fetch(url);
-    if (!response.ok) {
-      return new Response(
-        JSON.stringify({ error: "iTunes search failed" }),
-        { status: 502, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
-    }
+    const params = new URLSearchParams({
+      term: query.slice(0, MAX_QUERY_LENGTH),
+      media: "music",
+      limit: String(Math.min(Math.max(1, Math.trunc(Number(limit)) || 8), 25)),
+    });
+    const response = await fetch(`https://itunes.apple.com/search?${params}`);
+    if (!response.ok) return json({ error: "iTunes search failed" }, 502);
 
     const data = await response.json();
-
-    return new Response(JSON.stringify({ results: data.results || [] }), {
-      headers: { "Content-Type": "application/json", ...corsHeaders },
-    });
+    return json({ results: data.results || [] });
   } catch (error) {
-    console.error("iTunes search proxy error:", error);
-    return new Response(
-      JSON.stringify({ error: "Search failed" }),
-      { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } }
-    );
+    console.error("iTunes search proxy error:", error instanceof Error ? error.message : error);
+    return json({ error: "Search failed" }, 500);
   }
 });

@@ -2,7 +2,7 @@ import posthog from 'posthog-js';
 
 /**
  * Product analytics (PostHog). Deliberately conservative given Echo's core
- * promise — "your entries are encrypted, not even we can read them":
+ * promise that a journal is private:
  *
  *   - Session recording is explicitly disabled, full stop. Not left to the
  *     PostHog project's dashboard toggle.
@@ -11,6 +11,8 @@ import posthog from 'posthog-js';
  *     editor and rendered entry content are contenteditable/plain divs, so
  *     they're structurally invisible to autocapture regardless of what's
  *     on screen.
+ *   - Controls that show the user's own words (habit names, for example) carry
+ *     the `ph-no-capture` class, which keeps them out of autocapture.
  *   - No PII beyond the Supabase user id is ever sent as an identify trait.
  *
  * No-ops entirely if VITE_POSTHOG_KEY isn't set (e.g. local dev before
@@ -51,7 +53,7 @@ export function resetAnalyticsIdentity(): void {
   posthog.reset();
 }
 
-/** Fires a custom product event. See src/lib/analyticsEvents.ts for the catalog. */
+/** Fires a custom product event. Never pass anything the user wrote. */
 export function trackEvent(name: string, properties?: Record<string, unknown>): void {
   if (!initialized) return;
   posthog.capture(name, properties);

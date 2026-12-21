@@ -7,12 +7,18 @@ import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
 import { MapPin, Clock } from 'lucide-react';
 import { formatDateTimeStamp } from '@/utils/dateUtils';
+import { ChangePasswordForm } from '@/components/settings/ChangePasswordForm';
 
 interface AccountSettingsProps {
   user: User;
 }
 
 export const AccountSettings: React.FC<AccountSettingsProps> = ({ user }) => {
+  // OAuth-only accounts (e.g. signed up via Google) have no password on file,
+  // so only offer the change-password form to accounts that have one.
+  const hasPassword = user.app_metadata?.provider === 'email'
+    || (user.app_metadata?.providers as string[] | undefined)?.includes('email');
+
   const { data: profile, isLoading } = useQuery({
     queryKey: ['profile', user.id],
     queryFn: async () => {
@@ -70,6 +76,20 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ user }) => {
           </div>
         </CardContent>
       </Card>
+
+      {hasPassword && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Change Password</CardTitle>
+            <CardDescription>
+              Enter your current password and choose a new one
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ChangePasswordForm />
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

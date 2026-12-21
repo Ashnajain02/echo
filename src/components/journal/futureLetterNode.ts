@@ -34,7 +34,7 @@ export const FutureLetterNode = Node.create({
         parseHTML: (el) => el.getAttribute('data-sealed') === 'true',
         renderHTML: (attrs) => ({ 'data-sealed': attrs.sealed ? 'true' : 'false' }),
       },
-      // Set once processPendingFutureLetters turns this chip into a real
+      // Chosen when the letter is sealed and used as the id of its
       // future_letters row — lets the read-only view (JournalEntryFullView)
       // find this exact DOM node and portal the live, interactive card
       // (sealed countdown / open / reveal + reply) directly into it, so the

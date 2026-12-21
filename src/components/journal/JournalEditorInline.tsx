@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { JournalEntry } from '@/types';
-import { getPlainTextContent } from '@/utils/journalEntryMapper';
+import { hasBodyContent } from '@/utils/journalEntryMapper';
 import { useJournal } from '@/contexts/JournalContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { processPendingFutureLetters } from '@/utils/futureLetters';
-import { trackEvent } from '@/lib/analytics';
+import { useSendPendingLetters } from '@/hooks/useFutureLetters';
 import { logger } from '@/lib/logger';
 import { getErrorMessage } from '@/lib/errors';
 
@@ -31,44 +30,39 @@ const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
 }) => {
   const { updateEntry } = useJournal();
   const { authState } = useAuth();
+  const sendPendingLetters = useSendPendingLetters();
 
   const {
     weatherData,
     isLoadingWeather,
     handleGetWeather
-  } = useWeatherData(initialEntry.weather);
+  } = useWeatherData(initialEntry.weather, { autoFetch: false });
 
   const [content, setContent] = useState(initialEntry.content || '');
   const [selectedMood, setSelectedMood] = useState(initialEntry.mood || 'neutral');
   const [selectedTrack, setSelectedTrack] = useState(initialEntry.track);
   const [isSaving, setIsSaving] = useState(false);
+  const hasEdited = useRef(false);
 
   const handleSave = async () => {
-    if (!getPlainTextContent(content)) {
+    if (!hasBodyContent(content)) {
+      toast.info("An entry can't be empty.");
       return;
     }
 
     setIsSaving(true);
     try {
-      let finalContent = content;
-      if (authState.user) {
-        const { content: processedContent, created } = await processPendingFutureLetters(
-          content,
-          initialEntry.id,
-          authState.user.id,
-        );
-        finalContent = processedContent;
-        created.forEach(() => trackEvent('future_letter_created'));
-      }
-
       const updatedEntry: JournalEntry = {
         ...initialEntry,
-        content: finalContent,
+        content,
         mood: selectedMood,
         weather: weatherData || initialEntry.weather,
         track: selectedTrack,
       };
       await updateEntry(updatedEntry);
+      if (authState.user) {
+        await sendPendingLetters(updatedEntry, authState.user.id);
+      }
       onSave();
     } catch (error) {
       // Editor deliberately stays open (onSave() above didn't run) so
@@ -83,7 +77,12 @@ const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
   };
 
   const handleCancel = () => {
-    if (getPlainTextContent(content) !== getPlainTextContent(initialEntry.content)) {
+    const hasChanges =
+      (hasEdited.current && content !== initialEntry.content) ||
+      selectedMood !== initialEntry.mood ||
+      selectedTrack !== initialEntry.track ||
+      (weatherData ?? undefined) !== initialEntry.weather;
+    if (hasChanges) {
       const confirmCancel = window.confirm("You have unsaved changes. Discard them?");
       if (!confirmCancel) return;
     }
@@ -118,14 +117,18 @@ const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
       <div className="mb-8">
         <RichTextEditor
           content={content}
-          onChange={setContent}
+          onChange={(next) => {
+            hasEdited.current = true;
+            setContent(next);
+          }}
           placeholder="What's on your mind today..."
+          disabled={isSaving}
         />
       </div>
 
       {/* Actions */}
       <div className="flex items-center justify-end gap-3 pt-6">
-        <Button variant="ghost" onClick={handleCancel} className="text-muted-foreground">
+        <Button variant="ghost" onClick={handleCancel} disabled={isSaving} className="text-muted-foreground">
           <X className="h-4 w-4 mr-2" />
           Cancel
         </Button>

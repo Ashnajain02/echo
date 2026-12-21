@@ -17,6 +17,8 @@
  * opened letter went blank until a page refresh.
  */
 
+import { ORIGINAL_SRC_ATTR } from '@/utils/journalImages';
+
 /** Marks a host element we created — owned by React, never part of saved content. */
 export const LIVE_HOST_ATTR = 'data-future-letter-live';
 
@@ -94,7 +96,7 @@ export function removeLiveHost(chip: HTMLElement): void {
 export function serializeEntryContent(container: HTMLElement): string {
   // Nothing live in there? Skip the clone entirely — this runs on every
   // checkbox toggle, and the overwhelming majority of entries have no letters.
-  if (!container.querySelector(`[${LIVE_HOST_ATTR}], ${LEGACY_INLINED_CARD}`)) {
+  if (!container.querySelector(`[${LIVE_HOST_ATTR}], ${LEGACY_INLINED_CARD}, [${ORIGINAL_SRC_ATTR}]`)) {
     return container.innerHTML;
   }
 
@@ -103,6 +105,10 @@ export function serializeEntryContent(container: HTMLElement): string {
   // Heal entries saved while the older implementation portalled the card
   // *into* the chip: any card markup found inside a chip was never content.
   clone.querySelectorAll(LEGACY_INLINED_CARD).forEach((el) => el.remove());
+  clone.querySelectorAll(`[${ORIGINAL_SRC_ATTR}]`).forEach((el) => {
+    el.setAttribute('src', el.getAttribute(ORIGINAL_SRC_ATTR) as string);
+    el.removeAttribute(ORIGINAL_SRC_ATTR);
+  });
   clone.querySelectorAll(`.${CHIP_HIDDEN_CLASS}`).forEach((el) => {
     el.classList.remove(CHIP_HIDDEN_CLASS);
     if (!el.classList.length) el.removeAttribute('class');

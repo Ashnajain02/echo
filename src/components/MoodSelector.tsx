@@ -30,6 +30,8 @@ const MoodSelector: React.FC<MoodSelectorProps> = ({ selectedMood, onChange, cla
         {moodOptions.map((mood) => (
           <button
             key={mood.value}
+            type="button"
+            aria-pressed={selectedMood === mood.value}
             onClick={() => onChange(mood.value)}
             className={cn(
               "px-3 py-1.5 text-sm rounded-full border transition-all duration-200",

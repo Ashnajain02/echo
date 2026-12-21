@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-import { supabase } from '@/integrations/supabase/client';
 import { generateReflectionQuestions } from '@/services/api';
 import { useIsDemoMode } from '@/contexts/DemoModeContext';
 import { logger } from '@/lib/logger';
@@ -14,23 +13,22 @@ import ReflectionTrigger from './reflection/ReflectionTrigger';
 import { MusicTrack } from '@/types';
 
 interface ReflectionModuleProps {
-  entryId: string;
   entryContent: string;
   entryMood: string;
   entryTrack?: MusicTrack;
   reflectionQuestion: string | null;
   reflectionAnswer: string | null;
-  onReflectionUpdate: () => void;
+  /** Stores the reflection, or removes it when both are null. Throws on failure. */
+  onSave: (question: string | null, answer: string | null) => Promise<void>;
 }
 
 const ReflectionModule: React.FC<ReflectionModuleProps> = ({
-  entryId,
   entryContent,
   entryMood,
   entryTrack,
   reflectionQuestion,
   reflectionAnswer,
-  onReflectionUpdate,
+  onSave,
 }) => {
   const demo = useIsDemoMode();
   const [isLoading, setIsLoading] = useState(false);
@@ -39,6 +37,12 @@ const ReflectionModule: React.FC<ReflectionModuleProps> = ({
   const [answer, setAnswer] = useState(reflectionAnswer || '');
   const [isEditing, setIsEditing] = useState(false);
   const [showModule, setShowModule] = useState(!!reflectionQuestion);
+
+  // What's stored right now. Closing the editor goes back to this.
+  const [saved, setSaved] = useState({ question: reflectionQuestion, answer: reflectionAnswer });
+  useEffect(() => {
+    setSaved({ question: reflectionQuestion, answer: reflectionAnswer });
+  }, [reflectionQuestion, reflectionAnswer]);
 
   const currentQuestion = questions[currentQuestionIndex] || '';
 
@@ -84,21 +88,11 @@ const ReflectionModule: React.FC<ReflectionModuleProps> = ({
 
     setIsLoading(true);
     try {
-      if (!demo) {
-        const { error } = await supabase
-          .from('journal_entries')
-          .update({
-            reflection_question: currentQuestion,
-            reflection_answer: answer.trim(),
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', entryId);
-
-        if (error) throw error;
-      }
+      const trimmed = answer.trim();
+      await onSave(currentQuestion, trimmed);
+      setSaved({ question: currentQuestion, answer: trimmed });
 
       setIsEditing(false);
-      onReflectionUpdate();
     } catch (error) {
       logger.error('ReflectionModule', 'failed to save reflection:', error);
       // The editor deliberately stays open (setIsEditing(false) above never
@@ -114,24 +108,13 @@ const ReflectionModule: React.FC<ReflectionModuleProps> = ({
   const deleteReflection = async () => {
     setIsLoading(true);
     try {
-      if (!demo) {
-        const { error } = await supabase
-          .from('journal_entries')
-          .update({
-            reflection_question: null,
-            reflection_answer: null,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', entryId);
-
-        if (error) throw error;
-      }
+      await onSave(null, null);
+      setSaved({ question: null, answer: null });
 
       setQuestions([]);
       setCurrentQuestionIndex(0);
       setAnswer('');
       setShowModule(false);
-      onReflectionUpdate();
     } catch (error) {
       logger.error('ReflectionModule', 'failed to delete reflection:', error);
       // On failure none of the state resets above ran, so the reflection is
@@ -149,15 +132,18 @@ const ReflectionModule: React.FC<ReflectionModuleProps> = ({
       if (!confirmed) return;
     }
     
-    if (!reflectionQuestion && !reflectionAnswer) {
+    if (!saved.question && !saved.answer) {
       // If there's no saved reflection, hide the module completely
       setShowModule(false);
+      setIsEditing(false);
+      setQuestions([]);
+      setAnswer('');
     } else {
       // If there's a saved reflection, return to view mode
       setIsEditing(false);
-      setQuestions(reflectionQuestion ? [reflectionQuestion] : []);
+      setQuestions(saved.question ? [saved.question] : []);
       setCurrentQuestionIndex(0);
-      setAnswer(reflectionAnswer || '');
+      setAnswer(saved.answer || '');
     }
   };
 

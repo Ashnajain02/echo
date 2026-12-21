@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { format } from 'date-fns';
 import { JournalEntry } from '@/types';
+import { getSearchableText } from '@/utils/journalEntryMapper';
 import { parseDate } from '@/utils/dateUtils';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -45,6 +46,13 @@ const SearchFilterBar: React.FC<SearchFilterBarProps> = ({ entries, onMatchedEnt
     ).sort((a, b) => b - a);
   }, [entries]);
 
+  // Search what the reader sees, not the HTML behind it: "strong" or "class"
+  // would otherwise match entries that don't contain the word.
+  const searchText = useMemo(
+    () => new Map(entries.map((entry) => [entry.id, getSearchableText(entry.content).toLowerCase()])),
+    [entries],
+  );
+
   const hasFilters = Boolean(
     searchQuery.trim() || selectedMonth !== undefined || selectedDay !== undefined || (selectedYear !== undefined && selectedYear !== 'any')
   );
@@ -60,9 +68,9 @@ const SearchFilterBar: React.FC<SearchFilterBarProps> = ({ entries, onMatchedEnt
 
     // Keyword search
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.trim().toLowerCase();
       filtered = filtered.filter(entry =>
-        entry.content.toLowerCase().includes(q) ||
+        searchText.get(entry.id)?.includes(q) ||
         entry.weather?.location?.toLowerCase().includes(q) ||
         entry.track?.name?.toLowerCase().includes(q) ||
         entry.track?.artist?.toLowerCase().includes(q)
@@ -88,7 +96,7 @@ const SearchFilterBar: React.FC<SearchFilterBarProps> = ({ entries, onMatchedEnt
     filtered.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
     onActiveChange(true);
     onMatchedEntries(filtered);
-  }, [entries, searchQuery, selectedMonth, selectedDay, selectedYear, hasFilters]);
+  }, [entries, searchText, searchQuery, selectedMonth, selectedDay, selectedYear, hasFilters, onActiveChange, onMatchedEntries]);
 
   const clearFilters = () => {
     setSearchQuery('');
@@ -153,7 +161,7 @@ const SearchFilterBar: React.FC<SearchFilterBarProps> = ({ entries, onMatchedEnt
         </Select>
 
         {isActive && (
-          <Button variant="ghost" size="sm" onClick={clearFilters} className="h-11 w-11 p-0 text-muted-foreground shrink-0">
+          <Button variant="ghost" size="sm" onClick={clearFilters} aria-label="Clear filters" className="h-11 w-11 p-0 text-muted-foreground shrink-0">
             <X className="h-4 w-4" />
           </Button>
         )}

@@ -5,6 +5,9 @@ import LandingPage from '@/components/landing/LandingPage';
 import { Button } from '@/components/ui/button';
 import { Plus, Loader2, FileText } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { toast } from 'sonner';
+import { logger } from '@/lib/logger';
+import { getSearchableText } from '@/utils/journalEntryMapper';
 import { useDrafts } from '@/contexts/DraftsContext';
 import { JournalEntry } from '@/types';
 import DayNavigator from '@/components/day-navigator/DayNavigator';
@@ -35,10 +38,9 @@ const Index = () => {
   const [isWriting, setIsWriting] = useState(false);
   const [editingDraft, setEditingDraft] = useState<JournalEntry | null>(null);
 
-  const journalContext = useJournal();
-  const isLoading = authState.user ? (journalContext?.isLoading || false) : false;
+  const { isLoading } = useJournal();
 
-  const { drafts, isLoadingDrafts, deleteDraft } = useDrafts();
+  const { drafts, deleteDraft } = useDrafts();
 
   const handleCreateNewEntry = () => {
     setEditingDraft(null);
@@ -58,14 +60,17 @@ const Index = () => {
     setEditingDraft(null);
   };
 
-  const handleDeleteDraft = async (draftId: string) => {
-    await deleteDraft(draftId);
+  const handleDeleteDraft = async (draft: JournalEntry) => {
+    try {
+      await deleteDraft(draft);
+    } catch (error) {
+      logger.error('Index', 'failed to delete draft:', error);
+      toast.error("Couldn't delete that draft. Please try again.");
+    }
   };
 
-  if (!authState.user) {
-    return <LandingPage />;
-  }
-
+  // Checked first: until the session is restored there's no user yet, and the
+  // landing page would flash for people who are signed in.
   if (authState.loading) {
     return (
       <Layout>
@@ -74,6 +79,10 @@ const Index = () => {
         </div>
       </Layout>
     );
+  }
+
+  if (!authState.user) {
+    return <LandingPage />;
   }
 
   if (isWriting) {
@@ -134,26 +143,27 @@ const Index = () => {
               <div className="max-h-60 overflow-y-auto">
                 {drafts.map((draft) => {
                   const preview = draft.content
-                    ? draft.content.replace(/<[^>]*>/g, '').slice(0, 60)
+                    ? getSearchableText(draft.content).slice(0, 60)
                     : 'Empty draft';
                   return (
                     <div
                       key={draft.id}
-                      className="flex items-center justify-between px-3 py-2 hover:bg-accent/50 cursor-pointer border-b border-border/50 last:border-0"
-                      onClick={() => handleEditDraft(draft.id)}
+                      className="flex items-center justify-between pr-3 hover:bg-accent/50 border-b border-border/50 last:border-0"
                     >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm truncate">{preview || 'Empty draft'}</p>
-                        <p className="text-xs text-muted-foreground">{draft.date}</p>
-                      </div>
+                      <button
+                        type="button"
+                        className="min-w-0 flex-1 pl-3 py-2 text-left"
+                        onClick={() => handleEditDraft(draft.id)}
+                      >
+                        <span className="block text-sm truncate">{preview || 'Empty draft'}</span>
+                        <span className="block text-xs text-muted-foreground">{draft.date}</span>
+                      </button>
                       <Button
                         variant="ghost"
                         size="sm"
+                        aria-label="Delete draft"
                         className="h-7 w-7 p-0 ml-2 text-muted-foreground hover:text-destructive"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteDraft(draft.id);
-                        }}
+                        onClick={() => handleDeleteDraft(draft)}
                       >
                         ×
                       </Button>

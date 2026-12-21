@@ -4,16 +4,7 @@ import { extractLocalDate } from '@/utils/dateUtils';
 import { moodLabels } from '@/constants/moods';
 import { logger } from '@/lib/logger';
 
-/**
- * Database row shape for `journal_entries`.
- *
- * Pulls from the generated Supabase types as the source of truth, then layers
- * on columns that exist in the DB but aren't reflected in the generated types
- * yet (regenerate with `supabase gen types` to remove the intersection).
- */
-type JournalEntryRow = Database['public']['Tables']['journal_entries']['Row'] & {
-  timezone?: string | null;
-};
+type JournalEntryRow = Database['public']['Tables']['journal_entries']['Row'];
 
 const KNOWN_MOODS = Object.keys(moodLabels) as Mood[];
 const KNOWN_MOOD_SET = new Set<string>(KNOWN_MOODS);
@@ -80,6 +71,10 @@ export function mapDbRowToJournalEntry(row: JournalEntryRow): JournalEntry {
  * Build the DB insert/update payload from a JournalEntry. Column names keep
  * the legacy `spotify_` prefix for backwards compatibility with the schema.
  * The caller is responsible for passing pre-encrypted content.
+ *
+ * Reflections are deliberately left out: they are saved on their own (see
+ * JournalContext.updateReflection), and including them here let an ordinary
+ * edit overwrite a saved reflection with this tab's older copy.
  */
 export function buildDbPayload(entry: JournalEntry, encryptedContent: string) {
   return {
@@ -96,8 +91,6 @@ export function buildDbPayload(entry: JournalEntry, encryptedContent: string) {
     weather_description: entry.weather?.description ?? null,
     weather_icon: entry.weather?.icon ?? null,
     weather_location: entry.weather?.location ?? null,
-    reflection_question: entry.reflectionQuestion ?? null,
-    reflection_answer: entry.reflectionAnswer ?? null,
   };
 }
 
@@ -106,8 +99,25 @@ export function getPlainTextContent(htmlContent: string): string {
   return htmlContent?.replace(/<[^>]*>/g, '').trim() ?? '';
 }
 
+/**
+ * The text a reader sees, for search, previews and AI questions. Unlike
+ * getPlainTextContent it decodes entities and keeps a space between blocks, so
+ * "<p>one</p><p>two</p>" doesn't become "onetwo".
+ */
+export function getSearchableText(htmlContent: string): string {
+  if (!htmlContent) return '';
+  const spaced = htmlContent.replace(/<\/(p|li|div|h[1-6])>|<br\s*\/?>/gi, '$& ');
+  const text = new DOMParser().parseFromString(spaced, 'text/html').body.textContent ?? '';
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/** Whether the body holds anything the user put there: text, a photo or a letter. */
+export function hasBodyContent(htmlContent: string): boolean {
+  if (getPlainTextContent(htmlContent)) return true;
+  return /<img\b|\sdata-message=|\sdata-letter-id=/i.test(htmlContent ?? '');
+}
+
 /** Whether an entry has meaningful content worth saving. */
 export function hasMeaningfulContent(entry: JournalEntry): boolean {
-  const textContent = getPlainTextContent(entry.content);
-  return !!(textContent || entry.track || entry.mood !== 'neutral');
+  return hasBodyContent(entry.content) || !!entry.track || entry.mood !== 'neutral';
 }

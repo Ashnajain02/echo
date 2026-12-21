@@ -4,18 +4,21 @@ import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 
 interface AddHabitFormProps {
-  onAdd: (name: string) => void;
+  /** Resolves to whether the habit was saved. */
+  onAdd: (name: string) => Promise<boolean>;
 }
 
 export const AddHabitForm: React.FC<AddHabitFormProps> = ({ onAdd }) => {
   const [name, setName] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim()) {
-      onAdd(name.trim());
-      setName('');
-    }
+    if (!name.trim() || isSaving) return;
+    setIsSaving(true);
+    const saved = await onAdd(name.trim());
+    setIsSaving(false);
+    if (saved) setName('');
   };
 
   return (
@@ -26,7 +29,7 @@ export const AddHabitForm: React.FC<AddHabitFormProps> = ({ onAdd }) => {
         placeholder="Add a new habit..."
         className="flex-1"
       />
-      <Button type="submit" disabled={!name.trim()}>
+      <Button type="submit" disabled={isSaving || !name.trim()}>
         <Plus className="h-4 w-4 mr-2" />
         Add
       </Button>

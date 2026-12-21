@@ -1,3 +1,4 @@
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 
 /**
@@ -22,6 +23,22 @@ export class FunctionTimeoutError extends Error {
   }
 }
 
+/**
+ * supabase-js reports every failed call as "Edge Function returned a non-2xx
+ * status code". The useful message ("Rate limit exceeded...") is in the
+ * response body.
+ */
+async function readFunctionError(error: unknown): Promise<unknown> {
+  if (!(error instanceof FunctionsHttpError)) return error;
+  try {
+    const body = await (error.context as Response).clone().json();
+    if (typeof body?.error === 'string') return new Error(body.error);
+  } catch {
+    // Not JSON. Fall back to the generic error.
+  }
+  return error;
+}
+
 export async function invokeFunctionWithTimeout<T = unknown>(
   functionName: string,
   options?: Parameters<typeof supabase.functions.invoke>[1],
@@ -33,7 +50,8 @@ export async function invokeFunctionWithTimeout<T = unknown>(
   });
 
   try {
-    return await Promise.race([supabase.functions.invoke<T>(functionName, options), timeout]);
+    const { data, error } = await Promise.race([supabase.functions.invoke<T>(functionName, options), timeout]);
+    return { data, error: error ? await readFunctionError(error) : null };
   } finally {
     clearTimeout(timer!);
   }

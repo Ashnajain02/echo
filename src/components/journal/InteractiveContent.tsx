@@ -1,6 +1,7 @@
 
 import React, { useCallback, useRef, useEffect } from 'react';
 import { cn } from '@/lib/utils';
+import { getImagePath, isImageLinkExpired, refreshImageElement, ORIGINAL_SRC_ATTR } from '@/utils/journalImages';
 import { serializeEntryContent } from './future-letters/liveLetterDom';
 
 interface InteractiveContentProps {
@@ -32,24 +33,17 @@ const InteractiveContent: React.FC<InteractiveContentProps> = ({
   disabled = false
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const isSavingRef = useRef(false);
 
   // Handle checkbox changes
   const handleCheckboxChange = useCallback((e: Event) => {
-    if (disabled || isSavingRef.current) return;
+    if (disabled) return;
     
     const target = e.target as HTMLInputElement;
     if (target.type !== 'checkbox') return;
     
-    // Prevent rapid-fire saves
-    isSavingRef.current = true;
-    
     // Find the parent li element
     const listItem = target.closest('li[data-type="taskItem"]');
-    if (!listItem) {
-      isSavingRef.current = false;
-      return;
-    }
+    if (!listItem) return;
     
     // Update the data-checked attribute
     const isChecked = target.checked;
@@ -62,11 +56,6 @@ const InteractiveContent: React.FC<InteractiveContentProps> = ({
     if (containerRef.current && onContentChange) {
       onContentChange(serializeEntryContent(containerRef.current));
     }
-    
-    // Reset saving flag after a short delay
-    setTimeout(() => {
-      isSavingRef.current = false;
-    }, 100);
   }, [onContentChange, disabled]);
 
   // Set up event listeners for checkbox changes
@@ -95,6 +84,26 @@ const InteractiveContent: React.FC<InteractiveContentProps> = ({
         (checkbox as HTMLInputElement).checked = isChecked;
       }
     });
+  }, [content]);
+
+  // Photo links expire, so swap an old one for a fresh one. This changes only
+  // what's on screen; serializeEntryContent puts the stored link back.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    container.querySelectorAll('img').forEach((img) => {
+      const src = img.getAttribute('src');
+      if (getImagePath(src) && isImageLinkExpired(src!)) void refreshImageElement(img);
+    });
+
+    // `error` doesn't bubble, hence the capture listener. One retry per image.
+    const handleError = (e: Event) => {
+      const img = e.target;
+      if (img instanceof HTMLImageElement && !img.hasAttribute(ORIGINAL_SRC_ATTR)) void refreshImageElement(img);
+    };
+    container.addEventListener('error', handleError, true);
+    return () => container.removeEventListener('error', handleError, true);
   }, [content]);
 
   return (

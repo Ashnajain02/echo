@@ -59,7 +59,7 @@ const JournalEntryFullView: React.FC<JournalEntryFullViewProps> = ({
     return (
       <Suspense fallback={<Loader2 className="h-6 w-6 animate-spin text-muted-foreground mx-auto my-20" />}>
         <JournalEditorInline
-          entry={entry}
+          entry={{ ...entry, content: state.localContent }}
           onSave={state.stopEditing}
           onCancel={state.stopEditing}
         />
@@ -84,13 +84,12 @@ const JournalEntryFullView: React.FC<JournalEntryFullViewProps> = ({
         <div style={blurStyle}>
           <div className="pb-4">
             <ReflectionModule
-              entryId={entry.id}
               entryContent={entry.content}
               entryMood={entry.mood}
               entryTrack={entry.track}
               reflectionQuestion={entry.reflectionQuestion || null}
               reflectionAnswer={entry.reflectionAnswer || null}
-              onReflectionUpdate={state.handleReflectionUpdate}
+              onSave={state.handleSaveReflection}
             />
           </div>
           <div className="pb-6 pt-2">

@@ -14,6 +14,36 @@ export type Database = {
   }
   public: {
     Tables: {
+      api_keys: {
+        Row: {
+          created_at: string
+          id: string
+          key_hash: string
+          last_used_at: string | null
+          rate_limit_count: number
+          rate_limit_reset_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          key_hash: string
+          last_used_at?: string | null
+          rate_limit_count?: number
+          rate_limit_reset_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          key_hash?: string
+          last_used_at?: string | null
+          rate_limit_count?: number
+          rate_limit_reset_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       daily_all_habits_completed: {
         Row: {
           completed_date: string
@@ -155,6 +185,7 @@ export type Database = {
           spotify_track_uri: string | null
           status: string
           timestamp_started: string
+          timezone: string | null
           updated_at: string | null
           user_id: string
           weather_description: string | null
@@ -178,6 +209,7 @@ export type Database = {
           spotify_track_uri?: string | null
           status?: string
           timestamp_started?: string
+          timezone?: string | null
           updated_at?: string | null
           user_id: string
           weather_description?: string | null
@@ -201,6 +233,7 @@ export type Database = {
           spotify_track_uri?: string | null
           status?: string
           timestamp_started?: string
+          timezone?: string | null
           updated_at?: string | null
           user_id?: string
           weather_description?: string | null
@@ -329,41 +362,13 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      delete_spotify_credentials: {
-        Args: { p_user_id: string }
+      consume_rate_limit: {
+        Args: { p_bucket: string; p_limit: number; p_window_seconds: number }
         Returns: boolean
       }
-      is_spotify_token_expired: { Args: { user_id: string }; Returns: boolean }
-      update_profile_spotify_data:
-        | {
-            Args: {
-              p_access_token: string
-              p_expires_at: string
-              p_refresh_token: string
-              p_user_id: string
-              p_username: string
-            }
-            Returns: boolean
-          }
-        | {
-            Args: {
-              p_access_token: string
-              p_expires_at: string
-              p_is_premium?: boolean
-              p_refresh_token: string
-              p_user_id: string
-              p_username: string
-            }
-            Returns: boolean
-          }
-      update_spotify_credentials: {
-        Args: {
-          p_access_token: string
-          p_expires_at: string
-          p_refresh_token: string
-          p_user_id: string
-        }
-        Returns: boolean
+      use_api_key: {
+        Args: { p_key_hash: string; p_limit: number; p_window_seconds: number }
+        Returns: { allowed: boolean; reset_at: string; user_id: string }[]
       }
     }
     Enums: {

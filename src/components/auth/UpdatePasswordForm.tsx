@@ -22,14 +22,10 @@ type UpdatePasswordValues = z.infer<typeof updatePasswordSchema>;
 
 interface UpdatePasswordFormProps {
   onBackToSignIn: () => void;
-  recoveryToken?: string | null;
-  refreshToken?: string | null;
 }
 
 export const UpdatePasswordForm: React.FC<UpdatePasswordFormProps> = ({ 
-  onBackToSignIn, 
-  recoveryToken, 
-  refreshToken 
+  onBackToSignIn,
 }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [updateSuccess, setUpdateSuccess] = useState(false);
@@ -46,17 +42,16 @@ export const UpdatePasswordForm: React.FC<UpdatePasswordFormProps> = ({
   const handleUpdatePassword = async (values: UpdatePasswordValues) => {
     setIsLoading(true);
     try {
-      // Pass both tokens to the updatePassword function
-      await updatePassword(values.password, recoveryToken, refreshToken);
+      await updatePassword(values.password);
       setUpdateSuccess(true);
       form.reset();
       
-      // Redirect to login after 3 seconds
+      // The recovery link already signed them in, so this continues to the app.
       setTimeout(() => {
         onBackToSignIn();
       }, 3000);
-    } catch (error) {
-      console.error('Error updating password:', error);
+    } catch {
+      // updatePassword already showed what went wrong.
     } finally {
       setIsLoading(false);
     }
@@ -68,17 +63,14 @@ export const UpdatePasswordForm: React.FC<UpdatePasswordFormProps> = ({
         <Alert variant="success" className="mb-4">
           <CheckCircle className="h-4 w-4" />
           <AlertDescription>
-            Your password has been updated successfully! You will be redirected to sign in.
+            Your password has been updated successfully! Taking you to your journal...
           </AlertDescription>
         </Alert>
       ) : (
         <Alert variant="info" className="mb-4">
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription>
-            {recoveryToken ?
-              "Please enter your new password below." :
-              "Enter your new password below."
-            }
+            Enter your new password below.
           </AlertDescription>
         </Alert>
       )}
