@@ -194,33 +194,33 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
       </div>
 
       {/* Actions */}
-      <div className="flex items-center justify-between pt-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-6">
         <Button
           variant="ghost"
           onClick={handleDelete}
           disabled={isBusy}
-          className="text-destructive hover:text-destructive hover:bg-destructive/10"
+          className="px-3 sm:px-4 text-destructive hover:text-destructive hover:bg-destructive/10"
         >
-          <Trash2 className="h-4 w-4 mr-2" />
+          <Trash2 className="h-4 w-4" />
           {isDeleting ? "Deleting..." : "Delete"}
         </Button>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <Button
             variant="outline"
             onClick={handleSaveAndClose}
             disabled={isBusy || isUploading}
-            className="text-muted-foreground"
+            className="px-3 sm:px-4 text-muted-foreground"
           >
-            <Save className="h-4 w-4 mr-2" />
+            <Save className="h-4 w-4" />
             {isSaving ? 'Saving...' : 'Save Draft'}
           </Button>
           <Button
             onClick={handlePublish}
             disabled={isBusy || isUploading}
-            className="bg-foreground text-background hover:bg-foreground/90"
+            className="px-3 sm:px-4 bg-foreground text-background hover:bg-foreground/90"
           >
-            <Send className="h-4 w-4 mr-2" />
+            <Send className="h-4 w-4" />
             {isPublishing ? "Publishing..." : "Publish"}
           </Button>
         </div>
