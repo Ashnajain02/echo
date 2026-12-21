@@ -92,7 +92,7 @@ const LandingPage: React.FC = () => {
       <OnThisDayShowcase />
       <MusicWaveformShowcase />
 
-      {/* Encryption animation — "Your words are encrypted before saving"
+      {/* Encryption animation — "Your thoughts are always protected" already
           demonstrates encryption on its own; no separate mock entry needed. */}
       <EncryptionAnimation />
 

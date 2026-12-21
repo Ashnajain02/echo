@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
 
-const SOURCE_TEXT = 'Your words are encrypted before saving';
+const SOURCE_TEXT = 'Your thoughts are always protected';
 const WORDS = SOURCE_TEXT.split(' ');
 
 // Each character needs: word index, char index within word, and the actual char
@@ -40,10 +39,10 @@ function buildLockPoints(count: number): { x: number; y: number }[] {
 // Build text positions: words centered on rows
 function buildTextPositions(): { x: number; y: number }[] {
   const positions: { x: number; y: number }[] = [];
-  // Row 1: "Your words are encrypted"  Row 2: "before saving"
+  // Row 1: "Your thoughts are always"  Row 2: "protected"
   const rows = [
-    ['Your', 'words', 'are', 'encrypted'],
-    ['before', 'saving'],
+    ['Your', 'thoughts', 'are', 'always'],
+    ['protected'],
   ];
 
   const charWidth = 0.032;
@@ -74,7 +73,7 @@ const textPositions = buildTextPositions();
 const lockPositions = buildLockPoints(ALL_CHARS.length);
 
 // Layout constants tuned to remove the dead-scroll trail after the animation:
-//   - The sticky surface is sized to fit the letter + tagline content tightly,
+//   - The sticky surface is sized to fit the letters tightly,
 //     so when it eventually slides out of view there's no large empty centered
 //     band to scroll through.
 //   - The outer wrapper is just tall enough to give the sticky a comfortable
@@ -140,27 +139,6 @@ const EncryptionAnimation: React.FC = () => {
             );
           })}
         </div>
-
-        <motion.div
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-          className="text-center mt-8"
-        >
-          <div className="flex items-center justify-center gap-3 text-sm text-muted-foreground/50 tracking-widest uppercase flex-wrap">
-            <span>AES-256 Encrypted</span>
-            <span className="opacity-40">&middot;</span>
-            <span>In Your Browser</span>
-            <span className="opacity-40">&middot;</span>
-            <span>Private to Your Account</span>
-          </div>
-          <p className="mt-4 mx-auto max-w-md text-xs leading-relaxed text-muted-foreground/70">
-            This covers the text of your entries, comments and letters. Echo manages the key, so it isn&rsquo;t
-            end-to-end encryption. Photos, moods, weather and songs aren&rsquo;t encrypted this way. If you ask for a
-            reflection question, that entry&rsquo;s words, mood and song are sent to an AI service to write it.
-          </p>
-        </motion.div>
       </div>
     </div>
   );
