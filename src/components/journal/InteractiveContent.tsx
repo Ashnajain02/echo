@@ -1,8 +1,8 @@
 
-import React, { useCallback, useRef, useEffect } from 'react';
+import React, { useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { getImagePath, isImageLinkExpired, refreshImageElement, ORIGINAL_SRC_ATTR } from '@/utils/journalImages';
-import { serializeEntryContent } from './future-letters/liveLetterDom';
+import { serializeEntryContent } from '@/features/letters/liveLetterDom';
 
 interface InteractiveContentProps {
   content: string;
@@ -33,6 +33,16 @@ const InteractiveContent: React.FC<InteractiveContentProps> = ({
   disabled = false
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const shownContentRef = useRef<string | null>(null);
+
+  // Set by hand, not with dangerouslySetInnerHTML. A ticked item comes back as
+  // new `content` that is already on screen, and drawing it again would replace
+  // everything in the entry, making its photos and open letters flash.
+  useLayoutEffect(() => {
+    if (!containerRef.current || content === shownContentRef.current) return;
+    containerRef.current.innerHTML = content;
+    shownContentRef.current = content;
+  }, [content]);
 
   // Handle checkbox changes
   const handleCheckboxChange = useCallback((e: Event) => {
@@ -54,7 +64,9 @@ const InteractiveContent: React.FC<InteractiveContentProps> = ({
     // a live React card portalled in next to its chip, and that markup must
     // not be persisted as part of the entry.
     if (containerRef.current && onContentChange) {
-      onContentChange(serializeEntryContent(containerRef.current));
+      const newContent = serializeEntryContent(containerRef.current);
+      shownContentRef.current = newContent;
+      onContentChange(newContent);
     }
   }, [onContentChange, disabled]);
 
@@ -114,7 +126,6 @@ const InteractiveContent: React.FC<InteractiveContentProps> = ({
         ENTRY_PROSE_CLASS,
         className,
       )}
-      dangerouslySetInnerHTML={{ __html: content }}
     />
   );
 };

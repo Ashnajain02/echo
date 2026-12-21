@@ -1,19 +1,17 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer } from '@tiptap/react';
-import FutureLetterNodeView from './FutureLetterNodeView';
+import LetterNodeView from './LetterNodeView';
 
 /**
- * "Future Letter" block — an inline composer a user can drop into an entry
- * while writing (via the mail icon in RichTextEditor's toolbar), for a short
- * letter to their future self. Rendered live as an editable inline composer
- * by FutureLetterNodeView while the editor is mounted; once sealed it
- * collapses to a small, quiet envelope mark — like a real sealed envelope,
- * not re-openable or even labeled here.
+ * A letter to your future self, written inside an entry (the envelope button in
+ * RichTextEditor's toolbar). LetterNodeView is what the writer sees.
  *
- * The message travels invisibly in a `data-message` attribute so it
- * survives draft autosave/reload; it's read back out and turned into a real
- * future_letters row (then stripped) by processPendingFutureLetters at
- * publish/save time. See @/utils/futureLetters.
+ * The message travels in a `data-message` attribute so it survives draft
+ * autosave/reload; it's read back out and turned into a real future_letters
+ * row (then stripped) by processPendingFutureLetters at publish/save time.
+ *
+ * Saved entries hold this markup, so its names (`futureLetter`, the `data-`
+ * attributes, the classes) can't change without breaking them.
  */
 export const FutureLetterNode = Node.create({
   name: 'futureLetter',
@@ -34,12 +32,14 @@ export const FutureLetterNode = Node.create({
         parseHTML: (el) => el.getAttribute('data-sealed') === 'true',
         renderHTML: (attrs) => ({ 'data-sealed': attrs.sealed ? 'true' : 'false' }),
       },
+      deliverIn: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('data-deliver-in'),
+        renderHTML: (attrs) => (attrs.deliverIn ? { 'data-deliver-in': attrs.deliverIn } : {}),
+      },
       // Chosen when the letter is sealed and used as the id of its
-      // future_letters row — lets the read-only view (JournalEntryFullView)
-      // find this exact DOM node and portal the live, interactive card
-      // (sealed countdown / open / reveal + reply) directly into it, so the
-      // whole lifecycle plays out in this one box instead of a second one
-      // bolted on elsewhere.
+      // future_letters row, so the entry can show the letter in this same place
+      // (see useLetterPortals.ts).
       letterId: {
         default: null,
         parseHTML: (el) => el.getAttribute('data-letter-id') || null,
@@ -53,7 +53,7 @@ export const FutureLetterNode = Node.create({
   },
 
   // Static fallback markup — only used where there's no editor/NodeView
-  // mounted (e.g. InteractiveContent's read-only dangerouslySetInnerHTML,
+  // mounted (e.g. InteractiveContent's read-only view,
   // or editor.getHTML() serialization). An un-sealed node renders nothing
   // visible: if a composer was abandoned mid-draft and saved anyway, it
   // shouldn't masquerade as a real sealed letter when read back.
@@ -85,6 +85,6 @@ export const FutureLetterNode = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(FutureLetterNodeView);
+    return ReactNodeViewRenderer(LetterNodeView);
   },
 });

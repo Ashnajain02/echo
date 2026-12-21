@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Notebook, Sparkles, SlidersHorizontal, Check, Plus } from 'lucide-react';
+import { scrollBehavior } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { useOnThisDayIndicator } from '@/hooks/useOnThisDayIndicator';
@@ -41,6 +42,12 @@ const Layout: React.FC<LayoutProps> = ({ children, actions, toolbar }) => {
   const { showDot } = useOnThisDayIndicator();
   const showNav = pathname !== '/auth';
 
+  // Like tapping a phone's current tab: back to the top of the page.
+  const mainRef = useRef<HTMLElement>(null);
+  const goToTop = (to: string) => () => {
+    if (pathname === to) mainRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() });
+  };
+
   const hasDot = (to: string) => to === '/memories' && showDot;
   const currentPage = (to: string) => (pathname === to ? 'page' : undefined);
 
@@ -58,6 +65,7 @@ const Layout: React.FC<LayoutProps> = ({ children, actions, toolbar }) => {
                 <Link
                   key={to}
                   to={to}
+                  onClick={goToTop(to)}
                   aria-current={currentPage(to)}
                   className={cn(
                     'relative py-3 text-sm text-muted-foreground transition-colors hover:text-foreground',
@@ -82,7 +90,7 @@ const Layout: React.FC<LayoutProps> = ({ children, actions, toolbar }) => {
 
       {toolbar}
 
-      <main className="fade-under-bar flex-1 min-h-0 overflow-y-auto">{children}</main>
+      <main ref={mainRef} className="fade-under-bar flex-1 min-h-0 overflow-y-auto">{children}</main>
 
       {showNav && (
         <nav
@@ -102,6 +110,7 @@ const Layout: React.FC<LayoutProps> = ({ children, actions, toolbar }) => {
               )}
               <Link
                 to={to}
+                onClick={goToTop(to)}
                 aria-current={currentPage(to)}
                 className="flex min-h-[3.25rem] flex-col items-center justify-center gap-1 text-xs text-muted-foreground aria-[current=page]:text-foreground"
               >

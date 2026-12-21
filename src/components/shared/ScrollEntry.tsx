@@ -35,10 +35,7 @@ const ScrollEntry: React.FC<ScrollEntryProps> = ({ entry, title }) => {
   return (
     <div
       ref={containerRef}
-      // Targeted by the letter-arrived banner (FutureLetterArrivalBanner) to
-      // scroll a clicked notification to its source entry — this is a single
-      // continuous scroll feed with every entry already mounted, so a plain
-      // element id is all "jump to entry" needs; no route to navigate.
+      // For the link from a letter to the entry it was written in (ArrivedLetters).
       id={`entry-${entry.id}`}
       className="min-h-[75vh] pb-24 md:pb-32 scroll-mt-10"
     >

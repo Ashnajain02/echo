@@ -51,8 +51,6 @@
 
     --font-display: 'Cormorant Garamond', Georgia, serif;
     --font-body: 'Inter', system-ui, sans-serif;
-    /* Handwriting, only for things written by hand, such as letters. */
-    --font-script: 'Caveat', cursive;
   }
 
   /* Evening colors: the same warm paper, by lamplight. */
@@ -244,183 +242,141 @@
     width: 100%;
   }
 
-  /* Future Letters — the inline "sealed" mark dropped into an entry while
-     writing (see futureLetterNode.ts). A small drawn envelope, not text —
-     left-aligned with the surrounding paragraph, slightly askew and lifted
-     off the page like something physically tucked in there. No label: it
-     should read as an object first, a mystery second. */
+  /* Letters to your future self (see src/features/letters). The
+     future-letter-* names are saved inside entries, so they can't change. */
   .future-letter-envelope-wrap {
-    @apply flex justify-start my-5;
+    @apply flex my-5;
   }
 
-  /* A sealed chip whose letter has arrived: hidden, not removed. The live
-     FutureLetterCard is portalled into a sibling host next to it, and the
-     chip stays untouched so it can be serialized back into the entry's
-     stored content unchanged. See liveLetterDom.ts. */
+  /* A letter in an entry's text that is shown by its LetterCard instead. See
+     liveLetterDom.ts. */
   .future-letter-chip--live {
     display: none;
   }
 
+  /* As wide as a song's cover, which it's lined up with. */
   .future-letter-envelope-svg {
-    width: 4.5rem;
-    height: 3.375rem;
-    transform: rotate(-3deg);
-    filter: drop-shadow(0 4px 8px hsl(var(--foreground) / 0.14));
-    transition: transform 0.2s ease;
+    width: 3.25rem;
+    height: 2.4375rem;
+    flex-shrink: 0;
+    overflow: visible;
   }
 
-  .future-letter-envelope-wrap:hover .future-letter-envelope-svg {
-    transform: rotate(-1deg) translateY(-1px);
+  .future-letter-envelope-body,
+  .future-letter-envelope-flap {
+    stroke: hsl(var(--muted-foreground) / 0.55);
+    stroke-width: 1.25;
+    stroke-linejoin: round;
   }
 
   .future-letter-envelope-body {
     fill: hsl(var(--card));
-    stroke: hsl(var(--muted-foreground) / 0.5);
-    stroke-width: 1.5;
   }
 
   .future-letter-envelope-flap {
-    fill: hsl(var(--accent) / 0.7);
-    stroke: hsl(var(--muted-foreground) / 0.5);
-    stroke-width: 1.5;
-    stroke-linejoin: round;
+    fill: hsl(var(--accent));
   }
 
   .future-letter-envelope-seal {
     fill: hsl(var(--primary));
   }
 
-  /* Future Letters — the live, in-document composer (FutureLetterNodeView)
-     shown while a sealed block hasn't been sealed yet. Same dashed-border
-     language as the sealed chip since it becomes one. */
-  .future-letter-composer {
-    @apply block my-4 px-4 py-4 rounded-md;
-    background: hsl(var(--accent) / 0.5);
-    border: 1px dashed hsl(var(--muted-foreground) / 0.4);
+  .letter-row {
+    @apply flex w-full items-center gap-3.5 text-left;
   }
 
-  .future-letter-composer-header {
-    @apply flex items-center gap-2 text-sm text-muted-foreground mb-2.5;
+  /* An open letter: a note standing in its envelope, drawn with the same thin
+     lines as the closed one. The pocket covers the bottom of the note by
+     --pocket-dip, which is how far its edge dips in the middle. */
+  .letter-envelope {
+    --pocket-dip: 2.75rem;
+    @apply relative isolate w-full max-w-[25rem];
   }
 
-  .future-letter-composer-textarea {
-    @apply text-sm bg-background/60;
+  .letter-note {
+    @apply relative z-[1] mx-4 rounded-[3px] px-5 pt-4;
+    padding-bottom: calc(var(--pocket-dip) + 0.875rem);
+    background: hsl(var(--card));
+    box-shadow: 0 0 0 1px hsl(var(--foreground) / 0.06), 0 6px 18px -10px hsl(30 20% 10% / 0.3);
   }
 
-  .future-letter-composer-actions {
-    @apply flex justify-end gap-2 mt-2.5;
+  .letter-pocket {
+    @apply relative;
+    margin-top: calc(-1 * var(--pocket-dip));
+    padding-top: var(--pocket-dip);
   }
 
-  /* Future Letters — the "Unified Card": portaled directly into the sealed
-     chip's position once it's due (see useFutureLetterPortalTargets), or
-     shown inside the feed's arrival dialog. Translucent + blurred rather
-     than a flat opaque fill, so it reads as part of the entry's own warm,
-     glowing page background instead of a plain card dropped on top of it. */
-  .future-letter-card {
-    @apply rounded-md border border-border/70 my-4 overflow-hidden;
-    background: hsl(var(--card) / 0.82);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    box-shadow: 0 1px 2px hsl(var(--foreground) / 0.02), 0 4px 12px hsl(var(--foreground) / 0.04);
+  /* The inside of the envelope, seen behind the note. */
+  .letter-pocket::before {
+    @apply absolute inset-x-0 top-0;
+    content: '';
+    height: var(--pocket-dip);
+    background: hsl(var(--accent));
   }
 
-  /* The open trigger: the same envelope object, now twinkling and
-     clickable, with a little tossed-on "open it!" sticker. One click opens
-     the letter — no separate confirm step. Unboxed and left-aligned, same
-     footprint as the plain sealed chip (.future-letter-envelope-wrap) it
-     replaces in place — this is still just an object sitting in the text,
-     not a panel. */
-  .future-letter-open-trigger {
-    @apply flex flex-col items-start gap-2 my-5 text-left;
+  .letter-open-flap,
+  .letter-pocket-edge {
+    @apply absolute overflow-visible;
+    /* A line is drawn half to each side, so this meets the border below. */
+    left: 0.5px;
+    width: calc(100% - 1px);
+    stroke: hsl(var(--muted-foreground) / 0.45);
+    stroke-width: 1;
+    stroke-linejoin: round;
   }
 
-  .future-letter-open-trigger:hover .future-letter-envelope-motion {
-    transform: translateY(-1px);
+  .letter-open-flap {
+    @apply bottom-full h-24;
+    fill: hsl(var(--accent));
   }
 
-  .future-letter-open-visual {
-    @apply relative inline-flex items-center justify-center;
-    width: 4.5rem;
-    height: 3.375rem;
+  .letter-pocket-edge {
+    @apply top-0 z-[2];
+    height: var(--pocket-dip);
+    fill: hsl(var(--background));
   }
 
-  /* Explicit stacking layer, lower than the sparkles — framer-motion's
-     `animate` transform on this element would otherwise promote it into the
-     browser's default paint order ahead of them regardless of z-index. */
-  .future-letter-envelope-motion {
-    position: relative;
-    z-index: 1;
-    transition: transform 0.2s ease;
+  .letter-pocket-front {
+    @apply relative z-[2] rounded-b-[4px] border border-t-0 px-5 pb-4;
+    padding-top: 0.625rem;
+    border-color: hsl(var(--muted-foreground) / 0.45);
+    background: hsl(var(--background));
   }
 
-  .future-letter-sparkle {
-    @apply absolute pointer-events-none;
-    z-index: 2;
-    color: hsl(var(--primary));
-    transform: translate(-50%, -50%);
+  .letter-postage {
+    @apply relative -mr-1.5 h-[3.375rem] w-[6.75rem] shrink-0;
   }
 
-  .future-letter-open-sticker {
-    @apply absolute -top-3 -right-6 whitespace-nowrap rounded-full px-2.5 py-1 pointer-events-none;
-    z-index: 3;
-    font-family: var(--font-script);
-    font-size: 1.0625rem;
-    line-height: 1;
-    background: hsl(var(--primary));
-    color: hsl(var(--primary-foreground));
-    transform: rotate(11deg);
-    box-shadow: 0 2px 6px hsl(var(--foreground) / 0.18);
+  .letter-stamp {
+    filter: drop-shadow(0 1px 1.5px hsl(30 30% 10% / 0.25));
   }
 
-  .future-letter-open-caption {
-    @apply text-sm text-muted-foreground;
+  .letter-postage .letter-stamp {
+    @apply absolute right-0 top-0;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .future-letter-sparkle {
-      display: none;
-    }
+  .dark .letter-stamp {
+    filter: drop-shadow(0 1px 1.5px hsl(30 30% 5% / 0.4)) brightness(0.84);
   }
 
-  .future-letter-revealed {
-    @apply px-5 py-5;
+  .letter-postmark {
+    @apply absolute left-0 top-1.5 w-[5.375rem] -rotate-[8deg] overflow-visible;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.1;
+    color: hsl(var(--primary) / 0.75);
   }
 
-  /* Small, quiet echo of the envelope used as the revealed view's section
-     marker — same object, no longer the star of the show. */
-  .future-letter-envelope-svg--tiny {
-    width: 1.5rem;
-    height: 1.125rem;
-    filter: none;
-    transform: none;
+  .letter-ink {
+    animation: letter-ink 0.6s ease-out both;
   }
 
-  /* The "A letter arrived:" row at the top of the main feed — inviting,
-     unlike the plain, quiet .future-letter-chip (that one means "sealed,
-     not due yet"; this one means "ready to open"). */
-  .future-letter-arrival-row {
-    @apply flex items-center gap-2.5 px-4 py-3 rounded-md border my-3;
-    background: hsl(var(--primary) / 0.06);
-    border-color: hsl(var(--primary) / 0.25);
-  }
-
-  /* Briefly marks the envelope a banner click just scrolled to — in a feed
-     with several arrived letters, otherwise nothing distinguishes "the one
-     you clicked" from any other once you land on it. See
-     scrollToFutureLetter.ts. Radius matches .future-letter-open-visual so
-     the glow traces the envelope, not a rectangle around it. */
-  .future-letter-live-highlight .future-letter-open-visual {
-    animation: future-letter-highlight-pulse 1.6s ease-out;
-    border-radius: 9999px;
-  }
-
-  @keyframes future-letter-highlight-pulse {
-    0%, 100% { box-shadow: 0 0 0 0 hsl(var(--primary) / 0); }
-    25% { box-shadow: 0 0 0 10px hsl(var(--primary) / 0.16); }
+  @keyframes letter-ink {
+    from { opacity: 0; }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .future-letter-live-highlight .future-letter-open-visual {
+    .letter-ink {
       animation: none;
     }
   }
@@ -439,10 +395,6 @@
 
 .font-body {
   font-family: var(--font-body);
-}
-
-.font-script {
-  font-family: var(--font-script);
 }
 
 /* TipTap Editor & Interactive Content - Shared Styles */

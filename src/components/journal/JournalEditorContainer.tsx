@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { toast } from 'sonner';
 import { JournalEntry } from '@/types';
 import { getPlainTextContent, hasBodyContent, hasMeaningfulContent } from '@/utils/journalEntryMapper';
@@ -11,7 +11,9 @@ import { formatEntryTime, getLocalDate } from '@/utils/dateUtils';
 import { useWeatherData } from '@/hooks/useWeatherData';
 import { useKeyboardSafeArea } from '@/hooks/useKeyboardSafeArea';
 
+import { askToSealLetters } from '@/features/letters/useLetters';
 import EditorDetails from './EditorDetails';
+import { LetterSceneProvider, sceneOf } from '@/features/letters/letterScene';
 import RichTextEditor from './RichTextEditor';
 import EntryPageLayout from '@/components/shared/EntryPageLayout';
 import { X } from 'lucide-react';
@@ -48,6 +50,7 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
     autoFetch: entry.date === getLocalDate(),
   });
 
+  const letterScene = useMemo(() => sceneOf({ ...entry, weather: weatherData ?? undefined }), [weatherData, entry]);
   const [content, setContent] = useState(entry.content || '');
   const [selectedMood, setSelectedMood] = useState(entry.mood || 'neutral');
   const [selectedTrack, setSelectedTrack] = useState(entry.track);
@@ -87,6 +90,7 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
       toast.info('Write something before publishing.');
       return;
     }
+    if (askToSealLetters(content)) return;
     const plainText = getPlainTextContent(content);
     setIsPublishing(true);
     try {
@@ -212,14 +216,16 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
               />
             }
           >
-            <RichTextEditor
-              content={content}
-              onChange={setContent}
-              onUploadingChange={setIsUploading}
-              placeholder="What's on your mind today..."
-              disabled={isBusy}
-              toolbarContainer={toolbarContainer}
-            />
+            <LetterSceneProvider value={letterScene}>
+              <RichTextEditor
+                content={content}
+                onChange={setContent}
+                onUploadingChange={setIsUploading}
+                placeholder="What's on your mind today..."
+                disabled={isBusy}
+                toolbarContainer={toolbarContainer}
+              />
+            </LetterSceneProvider>
           </EntryPageLayout>
         </div>
       </main>

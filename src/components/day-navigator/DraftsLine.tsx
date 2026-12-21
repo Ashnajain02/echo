@@ -28,7 +28,7 @@ const DraftsLine: React.FC<DraftsLineProps> = ({ drafts, onOpen, onDelete }) => 
   const [newest] = drafts;
 
   return (
-    <div className="flex items-center gap-4 border-b border-border pb-1 mb-9 md:mb-14 text-sm text-muted-foreground">
+    <div className="flex items-center gap-4 border-b border-border py-1 text-sm text-muted-foreground">
       <span className="min-w-0 flex-1 truncate ph-no-capture">Draft: {previewOf(newest)}</span>
       {drafts.length > 1 && (
         <Popover>

@@ -1,16 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { toast } from 'sonner';
 import { JournalEntry } from '@/types';
 import { hasBodyContent } from '@/utils/journalEntryMapper';
 import { useJournal } from '@/contexts/JournalContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { useSendPendingLetters } from '@/hooks/useFutureLetters';
+import { askToSealLetters, useSendPendingLetters } from '@/features/letters/useLetters';
 import { logger } from '@/lib/logger';
 import { getErrorMessage } from '@/lib/errors';
 
 import { Button } from '@/components/ui/button';
 import { useWeatherData } from '@/hooks/useWeatherData';
 import EditorDetails from './EditorDetails';
+import { LetterSceneProvider, sceneOf } from '@/features/letters/letterScene';
 import RichTextEditor from './RichTextEditor';
 import EntryPageLayout from '@/components/shared/EntryPageLayout';
 
@@ -41,6 +42,7 @@ const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
     handleGetWeather
   } = useWeatherData((restored ?? initialEntry).weather, { autoFetch: false });
 
+  const letterScene = useMemo(() => sceneOf({ ...initialEntry, weather: weatherData || initialEntry.weather }), [weatherData, initialEntry]);
   const [content, setContent] = useState((restored ?? initialEntry).content || '');
   const [selectedMood, setSelectedMood] = useState((restored ?? initialEntry).mood || 'neutral');
   const [selectedTrack, setSelectedTrack] = useState((restored ?? initialEntry).track);
@@ -83,6 +85,7 @@ const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
       toast.info("An entry can't be empty.");
       return;
     }
+    if (askToSealLetters(content)) return;
 
     setIsSaving(true);
     try {
@@ -134,13 +137,15 @@ const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
         />
       }
     >
-      <RichTextEditor
-        content={content}
-        onChange={setContent}
-        onUploadingChange={setIsUploading}
-        placeholder="What's on your mind today..."
-        disabled={isSaving}
-      />
+      <LetterSceneProvider value={letterScene}>
+        <RichTextEditor
+          content={content}
+          onChange={setContent}
+          onUploadingChange={setIsUploading}
+          placeholder="What's on your mind today..."
+          disabled={isSaving}
+        />
+      </LetterSceneProvider>
 
       <div className="flex items-center justify-end gap-2 pt-6">
         <Button variant="ghost" onClick={handleCancel} disabled={isSaving} className="text-muted-foreground">

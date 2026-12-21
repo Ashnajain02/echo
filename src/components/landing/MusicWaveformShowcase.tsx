@@ -34,7 +34,7 @@ const NOTE_LENGTH = 0.16;
 const Sentence: React.FC<{ progress: number }> = ({ progress }) => {
   let index = -1;
   return (
-    <div aria-hidden="true" className="font-script text-[2.75rem] leading-[1.75] md:text-7xl md:leading-[1.6]">
+    <div aria-hidden="true" className="font-display italic text-[2.75rem] leading-[1.75] md:text-7xl md:leading-[1.6]">
       {LINES.map((line) => (
         <div key={line} className="whitespace-nowrap text-center">
           {[...line].map((letter, position) => {

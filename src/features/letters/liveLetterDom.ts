@@ -1,6 +1,6 @@
 /**
  * The bridge between an entry's stored HTML (rendered by InteractiveContent
- * via dangerouslySetInnerHTML) and the live, interactive letter card React
+ * as plain HTML) and the live, interactive letter card React
  * portals into it.
  *
  * The rule that makes this safe: **React and manual DOM edits never touch the
@@ -33,17 +33,6 @@ export const CHIP_SELECTOR = '[data-future-letter][data-letter-id]';
  * itself. Stripped on serialize so an affected entry heals on its next save.
  */
 const LEGACY_INLINED_CARD = '[data-future-letter] .future-letter-card';
-
-/**
- * A selector that finds a specific letter's live host directly — used by the
- * "jump to this letter" flow (see scrollToFutureLetter.ts). The chip itself
- * can't be the target: it's `display:none` once its host is mounted (see
- * CHIP_HIDDEN_CLASS below), and scrollIntoView on a non-rendered element is a
- * no-op.
- */
-export function liveHostSelector(letterId: string): string {
-  return `[${LIVE_HOST_ATTR}][data-letter-id="${letterId}"]`;
-}
 
 /**
  * Returns the host element for `chip`, creating and inserting it if needed.
