@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NodeViewWrapper, NodeViewProps } from '@tiptap/react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -14,10 +14,15 @@ const FutureLetterNodeView: React.FC<NodeViewProps> = ({ node, updateAttributes,
   const { message, sealed } = node.attrs as { message: string; sealed: boolean };
   const [draft, setDraft] = useState(message || '');
 
+  // Undo/redo and edits from elsewhere change the attribute directly.
+  useEffect(() => setDraft(message || ''), [message]);
+
   const handleSeal = () => {
     const trimmed = draft.trim();
     if (!trimmed) return;
-    updateAttributes({ message: trimmed, sealed: true });
+    // The id is fixed here, so sending it again after a failure can't create a
+    // second letter.
+    updateAttributes({ message: trimmed, sealed: true, letterId: crypto.randomUUID() });
   };
 
   if (sealed) {
@@ -36,11 +41,16 @@ const FutureLetterNodeView: React.FC<NodeViewProps> = ({ node, updateAttributes,
       </div>
       <Textarea
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          // Kept in the document so an unsealed letter survives auto-save.
+          updateAttributes({ message: e.target.value });
+        }}
         placeholder="You are smart and strong..."
         className="future-letter-composer-textarea"
         maxLength={500}
-        autoFocus
+        // Not when reopening a draft that has a half-written letter in it.
+        autoFocus={!message}
       />
       <div className="future-letter-composer-actions">
         <Button type="button" variant="ghost" size="sm" onClick={() => deleteNode()}>

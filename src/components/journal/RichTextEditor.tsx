@@ -1,5 +1,6 @@
 
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
@@ -8,26 +9,57 @@ import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import { Button } from '@/components/ui/button';
-import { Bold, Italic, Underline as UnderlineIcon, ImagePlus, List, ListOrdered, CheckSquare, Mail } from 'lucide-react';
+import { Bold, Italic, Underline as UnderlineIcon, ImagePlus, List, ListOrdered, CheckSquare, Mail, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
+import { logger } from '@/lib/logger';
+import { getImagePath, isImageLinkExpired, signImagePath, uploadJournalImage, MAX_IMAGE_BYTES } from '@/utils/journalImages';
 import { ENTRY_PROSE_CLASS } from './InteractiveContent';
 import { FutureLetterNode } from './futureLetterNode';
-
 
 interface RichTextEditorProps {
   content: string;
   onChange: (content: string) => void;
   placeholder?: string;
   className?: string;
+  disabled?: boolean;
 }
+
+interface ToolbarButtonProps {
+  label: string;
+  onClick: () => void;
+  /** Omit for buttons that insert something rather than toggle a format. */
+  isActive?: boolean;
+  disabled?: boolean;
+  children: React.ReactNode;
+}
+
+const ToolbarButton: React.FC<ToolbarButtonProps> = ({ label, onClick, isActive, disabled, children }) => (
+  <Button
+    type="button"
+    variant="ghost"
+    size="sm"
+    onClick={onClick}
+    disabled={disabled}
+    title={label}
+    aria-label={label}
+    aria-pressed={isActive}
+    className={cn('h-8 w-8 p-0', isActive && 'bg-accent')}
+  >
+    {children}
+  </Button>
+);
 
 const RichTextEditor: React.FC<RichTextEditorProps> = ({
   content,
   onChange,
   placeholder = "Write your thoughts...",
-  className
+  className,
+  disabled = false,
 }) => {
+  const { authState } = useAuth();
+  const userId = authState.user?.id;
+  const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const editor = useEditor({
@@ -87,48 +119,58 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     },
   });
 
+  useEffect(() => {
+    // `false`: switching to read-only isn't an edit.
+    editor?.setEditable(!disabled, false);
+  }, [editor, disabled]);
+
+  // Photo links expire. Replace old ones in the document, so they show here and
+  // get saved with the entry.
+  useEffect(() => {
+    if (!editor) return;
+    const expired = new Set<string>();
+    editor.state.doc.descendants((node) => {
+      const src = node.type.name === 'image' ? (node.attrs.src as string) : '';
+      if (getImagePath(src) && isImageLinkExpired(src)) expired.add(src);
+    });
+
+    expired.forEach(async (src) => {
+      try {
+        const fresh = await signImagePath(getImagePath(src)!, true);
+        if (editor.isDestroyed) return;
+        const { tr } = editor.state;
+        editor.state.doc.descendants((node, pos) => {
+          if (node.type.name === 'image' && node.attrs.src === src) tr.setNodeAttribute(pos, 'src', fresh);
+        });
+        editor.view.dispatch(tr.setMeta('addToHistory', false));
+      } catch (error) {
+        logger.error('RichTextEditor', 'failed to refresh image link:', error);
+      }
+    });
+  }, [editor]);
+
   const handleImageUpload = useCallback(async (file: File) => {
     if (!file.type.startsWith('image/')) {
+      toast.error("That file isn't a photo.");
       return;
     }
-
-    if (file.size > 5 * 1024 * 1024) {
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast.error('That photo is too big. The limit is 5 MB.');
       return;
     }
+    if (!editor || !userId) return;
 
+    setIsUploading(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        return;
-      }
-
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${user.id}/${Date.now()}.${fileExt}`;
-
-      const { data, error } = await supabase.storage
-        .from('journal-images')
-        .upload(fileName, file);
-
-      if (error) {
-        throw error;
-      }
-
-      // Use signed URL for private bucket access
-      const { data: signedData, error: signedError } = await supabase.storage
-        .from('journal-images')
-        .createSignedUrl(data.path, 31536000); // 1 year expiry for journal images
-
-      if (signedError) {
-        throw signedError;
-      }
-
-      if (editor && signedData) {
-        editor.chain().focus().setImage({ src: signedData.signedUrl }).run();
-      }
+      const src = await uploadJournalImage(file, userId);
+      if (!editor.isDestroyed) editor.chain().focus().setImage({ src }).run();
     } catch (error) {
-      console.error('Error uploading image:', error);
+      logger.error('RichTextEditor', 'failed to upload image:', error);
+      toast.error("Couldn't add that photo. Please try again.");
+    } finally {
+      setIsUploading(false);
     }
-  }, [editor]);
+  }, [editor, userId]);
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -144,7 +186,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     // Drops a live, empty composer node right at the cursor — see
     // FutureLetterNodeView for the inline write/seal UI. Nothing is sent
     // until the user fills it in and hits "Seal it" there.
-    editor.chain().focus().insertContent({ type: 'futureLetter' }).run();
+    // No .focus(): the composer focuses itself, and the editor would take it back.
+    editor.chain().insertContent({ type: 'futureLetter' }).run();
   }, [editor]);
 
   if (!editor) {
@@ -154,102 +197,72 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   return (
     <div className={cn("space-y-3", className)}>
       {/* Toolbar */}
-      <div className="flex items-center gap-1 pb-3 border-b border-border">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
+      <div className="flex items-center gap-1 pb-3 border-b border-border" role="toolbar" aria-label="Formatting">
+        <ToolbarButton
+          label="Bold"
           onClick={() => editor.chain().focus().toggleBold().run()}
-          className={cn(
-            "h-8 w-8 p-0",
-            editor.isActive('bold') && "bg-accent"
-          )}
+          isActive={editor.isActive('bold')}
+          disabled={disabled}
         >
           <Bold className="h-4 w-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
+        </ToolbarButton>
+        <ToolbarButton
+          label="Italic"
           onClick={() => editor.chain().focus().toggleItalic().run()}
-          className={cn(
-            "h-8 w-8 p-0",
-            editor.isActive('italic') && "bg-accent"
-          )}
+          isActive={editor.isActive('italic')}
+          disabled={disabled}
         >
           <Italic className="h-4 w-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
+        </ToolbarButton>
+        <ToolbarButton
+          label="Underline"
           onClick={() => editor.chain().focus().toggleUnderline().run()}
-          className={cn(
-            "h-8 w-8 p-0",
-            editor.isActive('underline') && "bg-accent"
-          )}
+          isActive={editor.isActive('underline')}
+          disabled={disabled}
         >
           <UnderlineIcon className="h-4 w-4" />
-        </Button>
+        </ToolbarButton>
         <div className="w-px h-5 bg-border mx-1" />
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
+        <ToolbarButton
+          label="Bullet list"
           onClick={() => editor.chain().focus().toggleBulletList().run()}
-          className={cn(
-            "h-8 w-8 p-0",
-            editor.isActive('bulletList') && "bg-accent"
-          )}
+          isActive={editor.isActive('bulletList')}
+          disabled={disabled}
         >
           <List className="h-4 w-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
+        </ToolbarButton>
+        <ToolbarButton
+          label="Numbered list"
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
-          className={cn(
-            "h-8 w-8 p-0",
-            editor.isActive('orderedList') && "bg-accent"
-          )}
+          isActive={editor.isActive('orderedList')}
+          disabled={disabled}
         >
           <ListOrdered className="h-4 w-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
+        </ToolbarButton>
+        <ToolbarButton
+          label="Checklist"
           onClick={() => editor.chain().focus().toggleTaskList().run()}
-          className={cn(
-            "h-8 w-8 p-0",
-            editor.isActive('taskList') && "bg-accent"
-          )}
-          title="Checklist"
+          isActive={editor.isActive('taskList')}
+          disabled={disabled}
         >
           <CheckSquare className="h-4 w-4" />
-        </Button>
+        </ToolbarButton>
         <div className="w-px h-5 bg-border mx-1" />
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
+        <ToolbarButton
+          label="Add a photo"
           onClick={() => fileInputRef.current?.click()}
-          className="h-8 w-8 p-0"
+          disabled={disabled || isUploading}
         >
-          <ImagePlus className="h-4 w-4" />
-        </Button>
+          {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+        </ToolbarButton>
         <div className="w-px h-5 bg-border mx-1" />
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 w-8 p-0"
-          title="Tell your future self something"
+        <ToolbarButton
+          label="Tell your future self something"
           onClick={handleInsertFutureLetter}
+          disabled={disabled}
         >
           <Mail className="h-4 w-4" />
-        </Button>
+        </ToolbarButton>
         <input
           ref={fileInputRef}
           type="file"

@@ -12,6 +12,7 @@ const Habits: React.FC = () => {
   const {
     habits,
     loading,
+    loadFailed,
     addHabit,
     updateHabit,
     deleteHabit,
@@ -57,6 +58,10 @@ const Habits: React.FC = () => {
               <Skeleton className="h-14 w-full" />
               <Skeleton className="h-14 w-full" />
             </>
+          ) : loadFailed && habits.length === 0 ? (
+            <p className="text-center py-12 text-muted-foreground font-body" role="alert">
+              Couldn't load your habits. Reload the page to try again.
+            </p>
           ) : habits.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <ListChecks className="h-12 w-12 mx-auto mb-4 opacity-50" />
@@ -64,14 +69,18 @@ const Habits: React.FC = () => {
             </div>
           ) : (
             habits.map((habit) => (
-              <div key={habit.id} className="group">
+              <div key={habit.id} className="group ph-no-capture">
                 <HabitItem
                   id={habit.id}
                   name={habit.name}
                   isCompleted={isCompleted(habit.id)}
                   onToggle={() => toggleCompletion(habit.id)}
                   onUpdate={(name) => updateHabit(habit.id, name)}
-                  onDelete={() => deleteHabit(habit.id)}
+                  onDelete={() => {
+                    if (window.confirm(`Delete "${habit.name}"? This also deletes its history.`)) {
+                      deleteHabit(habit.id);
+                    }
+                  }}
                 />
               </div>
             ))

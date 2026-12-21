@@ -1,14 +1,15 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { Shuffle, Loader2 } from 'lucide-react';
 import { useJournal } from '@/contexts/JournalContext';
 import ScrollEntry from '@/components/shared/ScrollEntry';
+import EntriesLoadError from '@/components/shared/EntriesLoadError';
 import Layout from '@/components/Layout';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { getLocalDate, parseDate } from '@/utils/dateUtils';
 
 const Memories: React.FC = () => {
   const isMobile = useIsMobile();
-  const { getRandomEntries, entries, isLoading } = useJournal();
+  const { getRandomEntries, entries, isLoading, loadFailed, retryLoad } = useJournal();
 
   // "On this day" entries — same month/day, different years
   const onThisDayEntries = useMemo(() => {
@@ -28,17 +29,20 @@ const Memories: React.FC = () => {
 
   const hasOnThisDay = onThisDayEntries.length > 0;
 
-  const [randomEntries, setRandomEntries] = useState(() => getRandomEntries(3));
-
-  React.useEffect(() => {
-    if (entries.length > 0 && randomEntries.length === 0) {
-      setRandomEntries(getRandomEntries(3));
-    }
-  }, [entries.length, randomEntries.length, getRandomEntries]);
+  // Only the ids are kept, so an edit or delete shows up here right away.
+  const [randomIds, setRandomIds] = useState<string[]>([]);
+  const randomEntries = useMemo(
+    () => randomIds.flatMap((id) => entries.find((entry) => entry.id === id) ?? []),
+    [randomIds, entries],
+  );
 
   const handleShuffle = useCallback(() => {
-    setRandomEntries(getRandomEntries(3));
+    setRandomIds(getRandomEntries(3).map((entry) => entry.id));
   }, [getRandomEntries]);
+
+  useEffect(() => {
+    if (entries.length > 0 && randomEntries.length === 0) handleShuffle();
+  }, [entries.length, randomEntries.length, handleShuffle]);
 
   const displayEntries = hasOnThisDay ? onThisDayEntries : randomEntries;
   const navHeight = isMobile ? 56 : 64;
@@ -68,6 +72,8 @@ const Memories: React.FC = () => {
           <div className="flex-1 flex items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>
+        ) : loadFailed ? (
+          <EntriesLoadError onRetry={retryLoad} />
         ) : (
           <div className="flex-1 flex items-center justify-center">
             <div className="text-center">

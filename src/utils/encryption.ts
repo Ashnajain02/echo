@@ -5,129 +5,144 @@
 import type { JournalComment } from '@/types';
 import { logger } from '@/lib/logger';
 
-// Cache derived keys per user session to avoid 100K PBKDF2 iterations on every call.
-const keyCache = new Map<string, CryptoKey>();
+// Cache derived keys per user session to avoid 100K PBKDF2 iterations on every
+// call. Holds the promise, so concurrent first calls share one derivation.
+const keyCache = new Map<string, Promise<CryptoKey>>();
 
-export const deriveKeyFromUserId = async (userId: string): Promise<CryptoKey> => {
+/** Thrown when stored ciphertext can't be turned back into text. */
+export class DecryptionError extends Error {
+  constructor(cause?: unknown) {
+    super("This couldn't be unlocked. Please reload the page and try again.");
+    this.name = 'DecryptionError';
+    if (cause !== undefined) (this as { cause?: unknown }).cause = cause;
+  }
+}
+
+/** Thrown when text can't be encrypted. Nothing is ever stored in its place. */
+export class EncryptionError extends Error {
+  constructor(cause?: unknown) {
+    super("This couldn't be encrypted, so it wasn't saved. Please try again.");
+    this.name = 'EncryptionError';
+    if (cause !== undefined) (this as { cause?: unknown }).cause = cause;
+  }
+}
+
+async function deriveKey(userId: string): Promise<CryptoKey> {
+  const encoder = new TextEncoder();
+  const keyMaterial = await window.crypto.subtle.importKey(
+    'raw',
+    encoder.encode(userId),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits', 'deriveKey'],
+  );
+
+  return window.crypto.subtle.deriveKey(
+    {
+      name: 'PBKDF2',
+      salt: encoder.encode('journal-encryption-salt'),
+      iterations: 100000,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+export const deriveKeyFromUserId = (userId: string): Promise<CryptoKey> => {
   const cached = keyCache.get(userId);
   if (cached) return cached;
 
-  const encoder = new TextEncoder();
-  const userIdBuffer = encoder.encode(userId);
-  const salt = encoder.encode("journal-encryption-salt");
-
-  const keyMaterial = await window.crypto.subtle.importKey(
-    "raw",
-    userIdBuffer,
-    { name: "PBKDF2" },
-    false,
-    ["deriveBits", "deriveKey"]
-  );
-
-  const key = await window.crypto.subtle.deriveKey(
-    {
-      name: "PBKDF2",
-      salt,
-      iterations: 100000,
-      hash: "SHA-256",
-    },
-    keyMaterial,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"]
-  );
-
+  const key = deriveKey(userId);
   keyCache.set(userId, key);
+  // Don't remember a failure: the next call should try again.
+  key.catch(() => keyCache.delete(userId));
   return key;
 };
 
 export const clearKeyCache = () => keyCache.clear();
 
+const IV_BYTES = 12;
+const GCM_TAG_BYTES = 16;
+const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+// Spreading a whole entry into String.fromCharCode overflows the call stack at
+// roughly 110 KB, so bytes are converted a slice at a time.
+const BASE64_CHUNK_BYTES = 0x8000;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += BASE64_CHUNK_BYTES) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + BASE64_CHUNK_BYTES));
+  }
+  return btoa(binary);
+}
+
 /**
- * Encrypts text using AES-GCM
- * @param text Text to encrypt
- * @param userId User's ID for key derivation
- * @returns Encrypted data as a base64 string with IV
+ * Whether a stored value has the shape encryptText produces: base64 that is
+ * long enough to hold an IV and an auth tag. Anything else is text from before
+ * encryption existed (or from the old plaintext fallback) and is read as is.
+ */
+function looksEncrypted(value: string): boolean {
+  if (value.length % 4 !== 0 || !BASE64_PATTERN.test(value)) return false;
+  return (value.length / 4) * 3 >= IV_BYTES + GCM_TAG_BYTES;
+}
+
+/**
+ * Encrypts text using AES-GCM and returns base64(IV + ciphertext).
+ *
+ * Throws EncryptionError on failure. It must never hand back the original
+ * text: callers store the result, so that would save a private entry in the
+ * clear without anyone knowing.
  */
 export const encryptText = async (text: string, userId: string): Promise<string> => {
+  if (!text) return text;
+  if (!userId) throw new EncryptionError('missing user id');
+
   try {
-    if (!text || !userId) return text;
-    
     const key = await deriveKeyFromUserId(userId);
-    const encoder = new TextEncoder();
-    const data = encoder.encode(text);
-    
-    // Generate a random IV for each encryption
-    const iv = window.crypto.getRandomValues(new Uint8Array(12));
-    
-    // Encrypt the data
-    const encryptedData = await window.crypto.subtle.encrypt(
-      {
-        name: "AES-GCM",
-        iv
-      },
+    const iv = window.crypto.getRandomValues(new Uint8Array(IV_BYTES));
+    const encrypted = await window.crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
       key,
-      data
+      new TextEncoder().encode(text),
     );
-    
-    // Combine IV and encrypted data into a single buffer
-    const combinedData = new Uint8Array(iv.length + encryptedData.byteLength);
-    combinedData.set(iv);
-    combinedData.set(new Uint8Array(encryptedData), iv.length);
-    
-    // Convert to base64 for storage
-    return btoa(String.fromCharCode(...combinedData));
+
+    const combined = new Uint8Array(iv.length + encrypted.byteLength);
+    combined.set(iv);
+    combined.set(new Uint8Array(encrypted), iv.length);
+    return bytesToBase64(combined);
   } catch (error) {
-    logger.error("encryption", "encryptText failed:", error);
-    return text; // Fallback to unencrypted text if encryption fails
+    logger.error('encryption', 'encryptText failed:', error);
+    throw new EncryptionError(error);
   }
 };
 
 /**
- * Decrypts text using AES-GCM
- * @param encryptedText Base64 string with IV and encrypted data
- * @param userId User's ID for key derivation
- * @returns Decrypted text
+ * Decrypts a value written by encryptText. Values that were never encrypted
+ * are returned unchanged.
+ *
+ * Throws DecryptionError on failure. It must never hand back the ciphertext:
+ * callers that re-encrypt and save the result would replace the real entry
+ * with scrambled text.
  */
 export const decryptText = async (encryptedText: string, userId: string): Promise<string> => {
+  if (!encryptedText || !looksEncrypted(encryptedText)) return encryptedText;
+  if (!userId) throw new DecryptionError('missing user id');
+
   try {
-    if (!encryptedText || !userId) return encryptedText;
-    
-    // Check if it's likely an encrypted string (simple heuristic)
-    // Base64 strings usually don't contain typical text characters like spaces
-    if (encryptedText.includes(' ') && !encryptedText.startsWith('eyJ')) {
-      return encryptedText; // Likely not encrypted
-    }
-    
     const key = await deriveKeyFromUserId(userId);
-    
-    // Convert base64 to array buffer
-    const binaryString = atob(encryptedText);
-    const bytes = new Uint8Array(binaryString.length);
-    for (let i = 0; i < binaryString.length; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
-    }
-    
-    // Extract IV (first 12 bytes)
-    const iv = bytes.slice(0, 12);
-    const encryptedData = bytes.slice(12);
-    
-    // Decrypt the data
-    const decryptedData = await window.crypto.subtle.decrypt(
-      {
-        name: "AES-GCM",
-        iv
-      },
+    const bytes = Uint8Array.from(atob(encryptedText), (char) => char.charCodeAt(0));
+    const decrypted = await window.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: bytes.slice(0, IV_BYTES) },
       key,
-      encryptedData
+      bytes.slice(IV_BYTES),
     );
-    
-    // Decode the decrypted data to text
-    const decoder = new TextDecoder();
-    return decoder.decode(decryptedData);
+    return new TextDecoder().decode(decrypted);
   } catch (error) {
-    logger.error("encryption", "decryptText failed:", error);
-    return encryptedText; // Return original text if decryption fails
+    logger.error('encryption', 'decryptText failed:', error);
+    throw new DecryptionError(error);
   }
 };
 
@@ -148,8 +163,8 @@ export const encryptJournalEntry = async <T extends EncryptableEntry>(
   entry: T,
   userId: string,
 ): Promise<T> => {
-  if (!entry || !userId) return entry;
-  if (!entry.content) return { ...entry };
+  if (!entry) return entry;
+  if (!entry.content && !entry.comments?.length) return { ...entry };
 
   const dataToEncrypt = JSON.stringify({
     content: entry.content,
@@ -168,35 +183,29 @@ export const encryptJournalEntry = async <T extends EncryptableEntry>(
 /**
  * Decrypts the content field of an entry. Supports both the legacy plain-text
  * format and the current JSON-wrapped `{ content, comments }` format.
+ * Throws DecryptionError if the content can't be unlocked.
  */
 export const decryptJournalEntry = async <T extends EncryptableEntry>(
   entry: T,
   userId: string,
 ): Promise<T> => {
-  if (!entry || !userId) return entry;
+  if (!entry) return entry;
   if (!entry.content) return { ...entry };
 
+  const decryptedText = await decryptText(entry.content, userId);
+
   try {
-    const decryptedText = await decryptText(entry.content, userId);
-
-    try {
-      const parsed = JSON.parse(decryptedText);
-      if (parsed && typeof parsed === 'object' && typeof parsed.content === 'string') {
-        return {
-          ...entry,
-          content: parsed.content,
-          comments: Array.isArray(parsed.comments) ? parsed.comments : [],
-        };
-      }
-    } catch {
-      // Fall through — legacy plain-text format.
+    const parsed = JSON.parse(decryptedText);
+    if (parsed && typeof parsed === 'object' && typeof parsed.content === 'string') {
+      return {
+        ...entry,
+        content: parsed.content,
+        comments: Array.isArray(parsed.comments) ? parsed.comments : [],
+      };
     }
-
-    return { ...entry, content: decryptedText, comments: [] };
-  } catch (decryptError) {
-    logger.error('encryption', 'failed to decrypt entry:', decryptError);
-    // Keep the ciphertext as content so the failure is visible upstream
-    // rather than silently producing an empty entry.
-    return { ...entry, comments: [] };
+  } catch {
+    // Not JSON: legacy plain-text format.
   }
+
+  return { ...entry, content: decryptedText, comments: [] };
 };

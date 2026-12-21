@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { JournalEntry } from '@/types';
-import { getPlainTextContent } from '@/utils/journalEntryMapper';
+import { getPlainTextContent, hasBodyContent } from '@/utils/journalEntryMapper';
 import { trackEvent } from '@/lib/analytics';
 import { getErrorMessage } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { getLocalDate, getUtcTimestamp, getUserTimezone, formatEntryTime } from '@/utils/dateUtils';
+import { formatEntryTime } from '@/utils/dateUtils';
 import MusicSection from '@/components/music/MusicSection';
 import { useWeatherData } from '@/hooks/useWeatherData';
 import MoodSelector from '@/components/MoodSelector';
@@ -19,51 +19,36 @@ import { Trash2, Save, Send } from 'lucide-react';
 
 interface JournalEditorContainerProps {
   entry: JournalEntry;
-  onPublish: () => Promise<void>;
+  onPublish: (entry: JournalEntry) => Promise<void>;
   onDelete: () => Promise<void>;
-  onClose: () => void;
+  onSaveAndClose: (entry: JournalEntry) => Promise<void>;
   onAutoSave: (entry: JournalEntry) => void;
   lastAutoSave: Date | null;
+  autoSaveFailed: boolean;
 }
 
 const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
-  entry: initialEntry,
+  entry,
   onPublish,
   onDelete,
-  onClose,
+  onSaveAndClose,
   onAutoSave,
-  lastAutoSave
+  lastAutoSave,
+  autoSaveFailed,
 }) => {
-  const [entry, setEntry] = useState<JournalEntry>(initialEntry);
   const {
     weatherData,
-    isLoadingWeather,
     locationError,
     handleGetWeather
-  } = useWeatherData(initialEntry?.weather || entry.weather);
+  } = useWeatherData(entry.weather);
 
-  const [content, setContent] = useState(initialEntry?.content || '');
-  const [selectedMood, setSelectedMood] = useState(initialEntry?.mood || 'neutral');
-  const [selectedTrack, setSelectedTrack] = useState(initialEntry?.track);
+  const [content, setContent] = useState(entry.content || '');
+  const [selectedMood, setSelectedMood] = useState(entry.mood || 'neutral');
+  const [selectedTrack, setSelectedTrack] = useState(entry.track);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-
-  useEffect(() => {
-    if (!entry.date || !entry.timestamp) {
-      setEntry(prev => ({
-        ...prev,
-        date: prev.date || getLocalDate(),
-        timestamp: prev.timestamp || getUtcTimestamp(),
-        timezone: prev.timezone || getUserTimezone(),
-      }));
-    }
-  }, [entry.date, entry.timestamp]);
-
-  useEffect(() => {
-    if (initialEntry.id && initialEntry.id !== entry.id) {
-      setEntry(prev => ({ ...prev, id: initialEntry.id }));
-    }
-  }, [initialEntry.id]);
+  const [isSaving, setIsSaving] = useState(false);
+  const isBusy = isPublishing || isDeleting || isSaving;
 
   const getCurrentEntry = useCallback((): JournalEntry => {
     return {
@@ -81,13 +66,15 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
   }, [getCurrentEntry, onAutoSave]);
 
   const handlePublish = async () => {
-    const plainText = getPlainTextContent(content);
-    if (!plainText) {
+    if (isBusy) return;
+    if (!hasBodyContent(content)) {
+      toast.info('Write something before publishing.');
       return;
     }
+    const plainText = getPlainTextContent(content);
     setIsPublishing(true);
     try {
-      // Must be awaited: this button's own disabled={isPublishing} guard —
+      // Must be awaited: this button's own disabled={isBusy} guard —
       // the app's only defense against a double-click firing two publishes
       // — is worthless if `finally` below runs before the actual network
       // work finishes. It previously didn't: onPublish() was fired without
@@ -95,7 +82,7 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
       // almost immediately, well before publishDraft's write actually
       // completed, and any failure became a silent unhandled rejection —
       // the button just went back to "Publish" with zero explanation.
-      await onPublish();
+      await onPublish(getCurrentEntry());
       // mood/weather/track are the app's existing plaintext metadata (never
       // the encrypted entry text) — same fields already shown in the UI, so
       // no new privacy surface here. content_length_bucket avoids sending
@@ -116,7 +103,8 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
   };
 
   const handleDelete = async () => {
-    const hasContent = getPlainTextContent(content) || selectedTrack || selectedMood !== 'neutral';
+    if (isBusy) return;
+    const hasContent = hasBodyContent(content) || selectedTrack || selectedMood !== 'neutral';
     if (hasContent) {
       const confirmDelete = window.confirm("Are you sure you want to delete this entry? This cannot be undone.");
       if (!confirmDelete) return;
@@ -134,11 +122,22 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
     }
   };
 
-  const handleSaveAndClose = () => {
-    onClose();
+  const handleSaveAndClose = async () => {
+    if (isBusy) return;
+    setIsSaving(true);
+    try {
+      await onSaveAndClose(getCurrentEntry());
+    } catch (error) {
+      logger.error('JournalEditorContainer', 'failed to save draft:', error);
+      toast.error(getErrorMessage(error, "Couldn't save your draft. Please try again."));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const autoSaveText = lastAutoSave
+  const autoSaveText = autoSaveFailed
+    ? <span role="status" className="text-destructive">Not saved. Check your connection.</span>
+    : lastAutoSave
     ? <>Auto-saved {formatEntryTime(lastAutoSave.getTime())}</>
     : null;
 
@@ -180,6 +179,7 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
           content={content}
           onChange={setContent}
           placeholder="What's on your mind today..."
+          disabled={isBusy}
         />
       </div>
 
@@ -188,7 +188,7 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
         <Button
           variant="ghost"
           onClick={handleDelete}
-          disabled={isDeleting}
+          disabled={isBusy}
           className="text-destructive hover:text-destructive hover:bg-destructive/10"
         >
           <Trash2 className="h-4 w-4 mr-2" />
@@ -199,14 +199,15 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
           <Button
             variant="outline"
             onClick={handleSaveAndClose}
+            disabled={isBusy}
             className="text-muted-foreground"
           >
             <Save className="h-4 w-4 mr-2" />
-            Save Draft
+            {isSaving ? 'Saving...' : 'Save Draft'}
           </Button>
           <Button
             onClick={handlePublish}
-            disabled={isPublishing}
+            disabled={isBusy}
             className="bg-foreground text-background hover:bg-foreground/90"
           >
             <Send className="h-4 w-4 mr-2" />

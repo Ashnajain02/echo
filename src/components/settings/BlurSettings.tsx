@@ -2,59 +2,10 @@ import React from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
-
+import { useUserPreferences } from '@/hooks/useUserPreferences';
 
 export const BlurSettings: React.FC = () => {
-  const { authState } = useAuth();
-  const queryClient = useQueryClient();
-
-  const { data: profile, isLoading } = useQuery({
-    queryKey: ['blur-settings', authState.user?.id],
-    queryFn: async () => {
-      if (!authState.user) return null;
-      
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('disable_song_blur')
-        .eq('id', authState.user.id)
-        .single();
-      
-      if (error) {
-        console.error('Error fetching blur preferences:', error);
-        return null;
-      }
-      
-      return data;
-    },
-    enabled: !!authState.user
-  });
-
-  const updateBlurSetting = useMutation({
-    mutationFn: async (disableBlur: boolean) => {
-      if (!authState.user) throw new Error('Not authenticated');
-      
-      const { error } = await supabase
-        .from('profiles')
-        .update({ disable_song_blur: disableBlur })
-        .eq('id', authState.user.id);
-      
-      if (error) throw error;
-      return disableBlur;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['blur-settings'] });
-    },
-    onError: (error) => {
-      console.error('Error updating blur setting:', error);
-    }
-  });
-
-  const handleToggle = (checked: boolean) => {
-    updateBlurSetting.mutate(checked);
-  };
+  const { preferences, updatePreferences, isLocked } = useUserPreferences();
 
   return (
     <Card>
@@ -76,9 +27,9 @@ export const BlurSettings: React.FC = () => {
           </div>
           <Switch
             id="disable-blur"
-            checked={profile?.disable_song_blur ?? false}
-            onCheckedChange={handleToggle}
-            disabled={isLoading || updateBlurSetting.isPending}
+            checked={preferences?.disable_song_blur ?? false}
+            onCheckedChange={(checked) => updatePreferences({ disable_song_blur: checked })}
+            disabled={isLocked}
           />
         </div>
       </CardContent>

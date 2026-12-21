@@ -36,6 +36,8 @@ export const SignInForm: React.FC<SignInFormProps> = ({ onForgotPassword }) => {
     setIsLoading(true);
     try {
       await signIn(values.email, values.password);
+    } catch {
+      // signIn already showed what went wrong.
     } finally {
       setIsLoading(false);
     }

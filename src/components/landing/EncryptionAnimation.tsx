@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
 
 const SOURCE_TEXT = 'Your thoughts are always protected';
 const WORDS = SOURCE_TEXT.split(' ');
@@ -74,7 +73,7 @@ const textPositions = buildTextPositions();
 const lockPositions = buildLockPoints(ALL_CHARS.length);
 
 // Layout constants tuned to remove the dead-scroll trail after the animation:
-//   - The sticky surface is sized to fit the letter + tagline content tightly,
+//   - The sticky surface is sized to fit the letters tightly,
 //     so when it eventually slides out of view there's no large empty centered
 //     band to scroll through.
 //   - The outer wrapper is just tall enough to give the sticky a comfortable
@@ -140,22 +139,6 @@ const EncryptionAnimation: React.FC = () => {
             );
           })}
         </div>
-
-        <motion.div
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-          className="text-center mt-8"
-        >
-          <div className="flex items-center justify-center gap-3 text-sm text-muted-foreground/50 tracking-widest uppercase flex-wrap">
-            <span>AES-256 Encrypted</span>
-            <span className="opacity-40">&middot;</span>
-            <span>Client-Side</span>
-            <span className="opacity-40">&middot;</span>
-            <span>Zero Knowledge</span>
-          </div>
-        </motion.div>
       </div>
     </div>
   );

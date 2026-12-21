@@ -11,6 +11,7 @@ import { DraftsProvider } from './contexts/DraftsContext';
 import { NowPlayingProvider } from './contexts/NowPlayingContext';
 import { WeatherOverlayProvider } from './contexts/WeatherOverlayContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import PasswordRecoveryRedirect from './components/PasswordRecoveryRedirect';
 import ProtectedRoute from './components/ProtectedRoute';
 import Index from './pages/Index';
 import { useVisitLogger } from './hooks/useVisitLogger';
@@ -52,6 +53,7 @@ const App = () => (
                     <Toaster />
                     <Sonner />
                     <BrowserRouter>
+                      <PasswordRecoveryRedirect />
                       <ErrorBoundary scope="Routes">
                         <Suspense fallback={<RouteFallback />}>
                           <Routes>

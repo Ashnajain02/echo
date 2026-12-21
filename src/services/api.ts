@@ -1,10 +1,14 @@
 import { invokeFunctionWithTimeout } from '@/lib/invokeFunction';
+import { getSearchableText } from '@/utils/journalEntryMapper';
 import { logger } from '@/lib/logger';
 import { getErrorMessage } from '@/lib/errors';
 
 /**
  * Generate reflection questions for a journal entry via the Supabase edge
  * function. Returns up to 10 questions.
+ *
+ * Only the entry's words are sent, not its HTML, which can hold photo links and
+ * the text of unsent letters.
  *
  * `demo` switches to the demo-mode edge function which doesn't require a
  * signed-in user — used by the landing-page sample entries.
@@ -21,12 +25,14 @@ export const generateReflectionQuestions = async (
     const { data, error } = await invokeFunctionWithTimeout<{
       reflectionQuestions?: string[];
       reflectionQuestion?: string;
-    }>(functionName, { body: { content, mood, track } });
+    }>(functionName, { body: { content: getSearchableText(content), mood, track } });
 
     if (error) throw error;
     if (!data) throw new Error('No reflection questions returned');
 
-    return data.reflectionQuestions || (data.reflectionQuestion ? [data.reflectionQuestion] : []);
+    const questions = data.reflectionQuestions || (data.reflectionQuestion ? [data.reflectionQuestion] : []);
+    if (questions.length === 0) throw new Error('No reflection questions returned');
+    return questions;
   } catch (error) {
     logger.error('api', `${functionName} call failed:`, error);
     // Preserves a FunctionTimeoutError's specific message when that's what

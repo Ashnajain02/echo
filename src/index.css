@@ -54,14 +54,6 @@
 
     --radius: 0.5rem;
 
-    --sidebar-background: 40 20% 97%;
-    --sidebar-foreground: 0 0% 15%;
-    --sidebar-primary: 30 30% 35%;
-    --sidebar-primary-foreground: 40 30% 96%;
-    --sidebar-accent: 40 12% 92%;
-    --sidebar-accent-foreground: 0 0% 10%;
-    --sidebar-border: 40 10% 85%;
-    --sidebar-ring: 30 20% 50%;
 
     /* Typography */
     --font-display: 'Cormorant Garamond', Georgia, serif;
@@ -112,14 +104,6 @@
     --input: 30 10% 22%;
     --ring: 35 25% 60%;
 
-    --sidebar-background: 30 15% 8%;
-    --sidebar-foreground: 35 15% 75%;
-    --sidebar-primary: 35 25% 60%;
-    --sidebar-primary-foreground: 30 15% 10%;
-    --sidebar-accent: 30 10% 18%;
-    --sidebar-accent-foreground: 35 15% 85%;
-    --sidebar-border: 30 10% 18%;
-    --sidebar-ring: 35 25% 60%;
   }
 }
 

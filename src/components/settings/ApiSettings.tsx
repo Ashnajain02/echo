@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { SUPABASE_URL } from '@/integrations/supabase/client';
-import { apiKeysTable } from '@/integrations/supabase/extensions';
+import { supabase, SUPABASE_URL } from '@/integrations/supabase/client';
 import { invokeFunctionWithTimeout } from '@/lib/invokeFunction';
 import { getErrorMessage } from '@/lib/errors';
 import { useToast } from '@/hooks/use-toast';
@@ -22,6 +21,8 @@ export const ApiSettings: React.FC = () => {
   const [keyMeta, setKeyMeta] = useState<KeyMeta | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [showKey, setShowKey] = useState(false);
+  // Not knowing whether there's a key isn't the same as not having one.
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const hasKey = !!keyMeta || !!freshKey;
 
@@ -29,11 +30,13 @@ export const ApiSettings: React.FC = () => {
   useEffect(() => {
     const fetchKeyMeta = async () => {
       try {
-        const { data, error } = await apiKeysTable()
+        const { data, error } = await supabase
+          .from('api_keys')
           .select('created_at, last_used_at')
           .maybeSingle();
 
-        if (!error && data) {
+        if (error) throw error;
+        if (data) {
           setKeyMeta({
             created_at: data.created_at,
             last_used_at: data.last_used_at,
@@ -41,6 +44,7 @@ export const ApiSettings: React.FC = () => {
         }
       } catch (error) {
         logger.warn('ApiSettings', 'failed to fetch api_keys metadata:', error);
+        setLoadFailed(true);
       } finally {
         setIsLoading(false);
       }
@@ -49,7 +53,7 @@ export const ApiSettings: React.FC = () => {
   }, []);
 
   const generateKey = async () => {
-    const confirmed = hasKey
+    const confirmed = hasKey || loadFailed
       ? window.confirm('This will revoke your current API key. Any integrations using it will stop working. Continue?')
       : true;
     if (!confirmed) return;
@@ -65,6 +69,7 @@ export const ApiSettings: React.FC = () => {
       setFreshKey(data.key);
       setKeyMeta({ created_at: new Date().toISOString(), last_used_at: null });
       setShowKey(true);
+      setLoadFailed(false);
     } catch (error) {
       logger.error('ApiSettings', 'failed to generate API key:', error);
       toast({
@@ -103,9 +108,16 @@ export const ApiSettings: React.FC = () => {
     }
   };
 
-  const copyKey = () => {
+  const copyKey = async () => {
     if (!freshKey) return;
-    navigator.clipboard.writeText(freshKey);
+    try {
+      await navigator.clipboard.writeText(freshKey);
+      toast({ title: 'Copied' });
+    } catch (error) {
+      logger.warn('ApiSettings', 'failed to copy API key:', error);
+      setShowKey(true);
+      toast({ title: "Couldn't copy", description: 'Select the key and copy it yourself.', variant: 'destructive' });
+    }
   };
 
   const endpoint = `${SUPABASE_URL}/functions/v1/journal-stats`;
@@ -119,7 +131,7 @@ export const ApiSettings: React.FC = () => {
         </CardTitle>
         <CardDescription>
           Generate an API key to access your journal stats from external sites.
-          Only aggregated statistics are exposed — never your entry content.
+          It shares statistics and details such as mood, weather and songs, but never the text of your entries.
           You can have one active key at a time.
         </CardDescription>
       </CardHeader>
@@ -135,10 +147,10 @@ export const ApiSettings: React.FC = () => {
                   <code className="flex-1 bg-muted px-3 py-2 rounded-md text-sm font-mono break-all">
                     {showKey ? freshKey : '••••••••••••••••••••••••••••••••'}
                   </code>
-                  <Button variant="ghost" size="icon" onClick={() => setShowKey(!showKey)} className="shrink-0">
+                  <Button variant="ghost" size="icon" onClick={() => setShowKey(!showKey)} aria-label={showKey ? 'Hide key' : 'Show key'} className="shrink-0">
                     {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </Button>
-                  <Button variant="ghost" size="icon" onClick={copyKey} className="shrink-0">
+                  <Button variant="ghost" size="icon" onClick={copyKey} aria-label="Copy key" className="shrink-0">
                     <Copy className="h-4 w-4" />
                   </Button>
                 </div>
@@ -165,6 +177,10 @@ export const ApiSettings: React.FC = () => {
               </div>
             )}
           </div>
+        ) : loadFailed ? (
+          <p className="text-sm text-muted-foreground">
+            Couldn't check whether you have an API key. Reload the page to try again.
+          </p>
         ) : (
           <p className="text-sm text-muted-foreground">No API key generated yet.</p>
         )}

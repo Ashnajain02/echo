@@ -1,9 +1,18 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { WeatherData } from '@/types';
-import { getUserLocation, getWeatherForLocation, DEFAULT_COORDINATES } from '@/utils/weatherUtils';
+import { getUserLocation, getWeatherForLocation } from '@/utils/weatherUtils';
+import { getErrorMessage } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 
-export function useWeatherData(initialWeather: WeatherData | null = null) {
+interface UseWeatherDataOptions {
+  /** Off when editing an old entry: today's weather doesn't belong on it. */
+  autoFetch?: boolean;
+}
+
+export function useWeatherData(
+  initialWeather: WeatherData | null = null,
+  { autoFetch = true }: UseWeatherDataOptions = {},
+) {
   const [weatherData, setWeatherData] = useState<WeatherData | null>(initialWeather);
   const [isLoadingWeather, setIsLoadingWeather] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -27,18 +36,10 @@ export function useWeatherData(initialWeather: WeatherData | null = null) {
       const data = await getWeatherForLocation(coords.latitude, coords.longitude);
       setWeatherData(data);
     } catch (error) {
-      logger.error('useWeatherData', 'failed to fetch user location/weather:', error);
-      setLocationError(error instanceof Error ? error.message : 'Failed to get location');
-
-      try {
-        const fallbackData = await getWeatherForLocation(
-          DEFAULT_COORDINATES.lat,
-          DEFAULT_COORDINATES.lon,
-        );
-        setWeatherData(fallbackData);
-      } catch (fallbackError) {
-        logger.error('useWeatherData', 'fallback weather fetch failed:', fallbackError);
-      }
+      // Leave the weather empty. Another city's weather would be wrong, and it
+      // would be saved with the entry.
+      logger.warn('useWeatherData', 'failed to fetch weather:', error);
+      setLocationError(getErrorMessage(error, "Couldn't get the weather."));
     } finally {
       setIsLoadingWeather(false);
       fetchInProgress.current = false;
@@ -50,10 +51,10 @@ export function useWeatherData(initialWeather: WeatherData | null = null) {
   // ourselves set in dependencies (weatherData / isLoadingWeather) would
   // otherwise re-trigger this effect on every transition.
   useEffect(() => {
-    if (didAutoFetch.current || weatherData) return;
+    if (!autoFetch || didAutoFetch.current || weatherData) return;
     didAutoFetch.current = true;
     handleGetWeather();
-  }, [weatherData, handleGetWeather]);
+  }, [autoFetch, weatherData, handleGetWeather]);
 
   return {
     weatherData,

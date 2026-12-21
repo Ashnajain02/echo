@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useAuth } from '@/contexts/AuthContext';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, CheckCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 
 const resetPasswordSchema = z.object({
@@ -18,10 +18,9 @@ type ResetPasswordValues = z.infer<typeof resetPasswordSchema>;
 
 interface ResetPasswordFormProps {
   onBackToSignIn: () => void;
-  tokenError: boolean;
 }
 
-export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({ onBackToSignIn, tokenError }) => {
+export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({ onBackToSignIn }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
   const { resetPassword } = useAuth();
@@ -35,10 +34,13 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({ onBackToSi
 
   const handleResetPassword = async (values: ResetPasswordValues) => {
     setIsLoading(true);
+    setResetSuccess(false);
     try {
       await resetPassword(values.email);
       setResetSuccess(true);
       form.reset();
+    } catch {
+      // resetPassword already showed what went wrong.
     } finally {
       setIsLoading(false);
     }
@@ -46,12 +48,21 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({ onBackToSi
 
   return (
     <>
-      <Alert variant="info" className="mb-4">
-        <AlertTriangle className="h-4 w-4" />
-        <AlertDescription>
-          Enter your email address and we'll send you a link to reset your password.
-        </AlertDescription>
-      </Alert>
+      {resetSuccess ? (
+        <Alert variant="success" className="mb-4" role="status">
+          <CheckCircle className="h-4 w-4" />
+          <AlertDescription>
+            If that address has an account, a reset link is on its way. Check your inbox and spam folder.
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <Alert variant="info" className="mb-4">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            Enter your email address and we'll send you a link to reset your password.
+          </AlertDescription>
+        </Alert>
+      )}
       
       <Form {...form}>
         <form onSubmit={form.handleSubmit(handleResetPassword)} className="space-y-4">

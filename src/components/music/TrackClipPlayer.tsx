@@ -5,6 +5,7 @@ import { Play, Pause, Music, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAudioPlayer } from '@/hooks/useAudioPlayer';
 import { useNowPlaying } from '@/contexts/NowPlayingContext';
+import { isPlayableTrack } from '@/utils/track';
 import { formatTime } from '@/utils/formatTime';
 
 interface TrackClipPlayerProps {
@@ -27,7 +28,7 @@ const TrackClipPlayer: React.FC<TrackClipPlayerProps> = ({
   const playerId = useId();
   const previewUrl = track.uri;
 
-  const isPlayable = Boolean(previewUrl && previewUrl.startsWith('http'));
+  const isPlayable = isPlayableTrack(track);
 
   useEffect(() => {
     return registerPlayer(playerId, () => {
@@ -82,6 +83,7 @@ const TrackClipPlayer: React.FC<TrackClipPlayerProps> = ({
             <button
               onClick={handleToggle}
               disabled={isLoading}
+              aria-label={`${isPlaying ? 'Pause' : 'Play'} ${track.name}`}
               className="h-7 w-7 flex items-center justify-center rounded-full bg-foreground/10 hover:bg-foreground/20 transition-colors shrink-0"
             >
               {isLoading ? (

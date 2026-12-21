@@ -31,7 +31,9 @@ const LandingEntry: React.FC<LandingEntryProps> = ({ entry }) => {
           setWeatherEnabled(true);
         }
       },
-      { threshold: 0.4 }
+      // In view = touching the middle band of the screen. A share of the entry
+      // (e.g. 40%) can never be reached by one much taller than the screen.
+      { rootMargin: '-40% 0px -40% 0px' }
     );
 
     observer.observe(el);
@@ -52,8 +54,8 @@ const LandingEntry: React.FC<LandingEntryProps> = ({ entry }) => {
     setComments(prev => prev.filter(c => c.id !== commentId));
   }, []);
 
-  // No-op reflection update (demo mode)
-  const handleReflectionUpdate = useCallback(async () => {}, []);
+  // Nothing to store (demo mode)
+  const handleSaveReflection = useCallback(async () => {}, []);
 
   const formatTemp = (celsius: number) => formatTemperature(celsius);
 
@@ -71,13 +73,12 @@ const LandingEntry: React.FC<LandingEntryProps> = ({ entry }) => {
             <div>
               <div className="pb-4">
                 <ReflectionModule
-                  entryId={entry.id}
                   entryContent={entry.content}
                   entryMood={entry.mood}
                   entryTrack={entry.track}
                   reflectionQuestion={entry.reflectionQuestion || null}
                   reflectionAnswer={entry.reflectionAnswer || null}
-                  onReflectionUpdate={handleReflectionUpdate}
+                  onSave={handleSaveReflection}
                 />
               </div>
               <div className="pb-6 pt-2">

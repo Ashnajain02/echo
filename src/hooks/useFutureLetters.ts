@@ -1,18 +1,24 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useJournal } from '@/contexts/JournalContext';
 import { useAuth } from '@/contexts/AuthContext';
 import {
+  fetchAttachedLetters,
   fetchDueLetters,
-  fetchLettersForEntry,
   markLetterOpened,
+  processPendingFutureLetters,
   saveLetterReply,
 } from '@/utils/futureLetters';
 import { logger } from '@/lib/logger';
-import type { FutureLetter } from '@/types';
+import { trackEvent } from '@/lib/analytics';
+import type { FutureLetter, JournalEntry } from '@/types';
 
 const dueKey = (userId: string | undefined) => ['future-letters-due', userId] as const;
-const entryKey = (entryId: string | null | undefined) => ['future-letters-for-entry', entryId] as const;
+const attachedKey = (userId: string | undefined) => ['future-letters-attached', userId] as const;
+
+// A stable empty list, so entries without letters don't re-render needlessly.
+const NO_LETTERS: FutureLetter[] = [];
 
 /**
  * Letters change on the order of once a year, and the two queries below are
@@ -42,7 +48,7 @@ function patchLetterEverywhere(
   patch: Partial<FutureLetter>,
 ): () => void {
   const dueSnapshot = queryClient.getQueryData<FutureLetter[]>(dueKey(userId));
-  const entrySnapshot = queryClient.getQueryData<FutureLetter[]>(entryKey(letter.sourceEntryId));
+  const attachedSnapshot = queryClient.getQueryData<FutureLetter[]>(attachedKey(userId));
 
   // Opened letters drop out of the due list by definition (`opened_at IS NULL`).
   queryClient.setQueryData<FutureLetter[]>(dueKey(userId), (prev) =>
@@ -51,17 +57,13 @@ function patchLetterEverywhere(
     ),
   );
 
-  if (letter.sourceEntryId) {
-    queryClient.setQueryData<FutureLetter[]>(entryKey(letter.sourceEntryId), (prev) =>
-      (prev || []).map((l) => (l.id === letter.id ? { ...l, ...patch } : l)),
-    );
-  }
+  queryClient.setQueryData<FutureLetter[]>(attachedKey(userId), (prev) =>
+    prev?.map((l) => (l.id === letter.id ? { ...l, ...patch } : l)),
+  );
 
   return () => {
     queryClient.setQueryData(dueKey(userId), dueSnapshot);
-    if (letter.sourceEntryId) {
-      queryClient.setQueryData(entryKey(letter.sourceEntryId), entrySnapshot);
-    }
+    queryClient.setQueryData(attachedKey(userId), attachedSnapshot);
   };
 }
 
@@ -143,18 +145,58 @@ export function useFutureLetterArrivals() {
 /**
  * All letters attached to a given entry (its permanent archive), plus
  * mutations for opening one from here and saving a reply.
+ *
+ * Every entry in the feed calls this, so they share one query for all the
+ * user's letters and each picks out its own, instead of one request per entry.
  */
 export function useEntryFutureLetters(entryId: string | undefined) {
   const { authState } = useAuth();
   const userId = authState.user?.id;
   const { openLetter, saveReply } = useLetterMutations(userId);
 
-  const { data: letters = [] } = useQuery<FutureLetter[]>({
-    queryKey: entryKey(entryId),
-    queryFn: () => fetchLettersForEntry(userId as string, entryId as string),
+  const selectForEntry = useCallback(
+    (letters: FutureLetter[]) => letters.filter((letter) => letter.sourceEntryId === entryId),
+    [entryId],
+  );
+
+  const { data: letters = NO_LETTERS } = useQuery({
+    queryKey: attachedKey(userId),
+    queryFn: () => fetchAttachedLetters(userId as string),
+    select: selectForEntry,
     enabled: !!userId && !!entryId,
     staleTime: LETTERS_STALE_TIME,
   });
 
   return { letters, openLetter, saveReply };
+}
+
+/**
+ * Sends the sealed letters in an entry that has just been saved, then marks
+ * them as sent in the entry's text. Never throws: the entry itself is already
+ * safe, and anything left unsent is picked up the next time it's saved.
+ */
+export function useSendPendingLetters() {
+  const queryClient = useQueryClient();
+  const { updateEntry } = useJournal();
+
+  return useCallback(async (entry: JournalEntry, userId: string): Promise<void> => {
+    try {
+      const { content, created, failed, unsealed } =
+        await processPendingFutureLetters(entry.content, entry.id, userId);
+
+      if (failed > 0) {
+        toast.error("Your entry was saved, but a letter to your future self wasn't sent. Edit and save the entry to try again.");
+      }
+      if (unsealed > 0) {
+        toast.info("You have a letter that isn't sealed yet, so it won't be sent. Edit the entry to finish it.");
+      }
+      if (created.length > 0) {
+        created.forEach(() => trackEvent('future_letter_created'));
+        void queryClient.invalidateQueries({ queryKey: attachedKey(userId) });
+        await updateEntry({ ...entry, content });
+      }
+    } catch (error) {
+      logger.error('useFutureLetters', 'failed to send letters:', error);
+    }
+  }, [queryClient, updateEntry]);
 }

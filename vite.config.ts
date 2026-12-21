@@ -4,13 +4,14 @@ import path from "path";
 
 export default defineConfig({
   server: {
-    host: "::",
+    // This computer only. To open it on a phone, run `npm run dev -- --host` on
+    // a network you trust: anyone on it can reach the dev server.
     port: 8080,
   },
   plugins: [react()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   test: {

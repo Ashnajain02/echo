@@ -10,7 +10,8 @@ interface HabitItemProps {
   name: string;
   isCompleted: boolean;
   onToggle: () => void;
-  onUpdate: (name: string) => void;
+  /** Resolves to whether the new name was saved. */
+  onUpdate: (name: string) => Promise<boolean>;
   onDelete: () => void;
 }
 
@@ -25,11 +26,8 @@ export const HabitItem: React.FC<HabitItemProps> = ({
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(name);
 
-  const handleSave = () => {
-    if (editName.trim()) {
-      onUpdate(editName.trim());
-      setIsEditing(false);
-    }
+  const handleSave = async () => {
+    if (editName.trim() && await onUpdate(editName.trim())) setIsEditing(false);
   };
 
   const handleCancel = () => {
@@ -52,10 +50,10 @@ export const HabitItem: React.FC<HabitItemProps> = ({
           className="flex-1"
           autoFocus
         />
-        <Button size="icon" variant="ghost" onClick={handleSave}>
+        <Button size="icon" variant="ghost" onClick={handleSave} aria-label="Save name">
           <Check className="h-4 w-4" />
         </Button>
-        <Button size="icon" variant="ghost" onClick={handleCancel}>
+        <Button size="icon" variant="ghost" onClick={handleCancel} aria-label="Cancel">
           <X className="h-4 w-4" />
         </Button>
       </div>
@@ -84,11 +82,12 @@ export const HabitItem: React.FC<HabitItemProps> = ({
       >
         {name}
       </label>
-      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
         <Button
           size="icon"
           variant="ghost"
           onClick={() => setIsEditing(true)}
+          aria-label={`Rename ${name}`}
           className="h-8 w-8 text-muted-foreground hover:text-foreground"
         >
           <Pencil className="h-3.5 w-3.5" />
@@ -97,6 +96,7 @@ export const HabitItem: React.FC<HabitItemProps> = ({
           size="icon"
           variant="ghost"
           onClick={onDelete}
+          aria-label={`Delete ${name}`}
           className="h-8 w-8 text-muted-foreground hover:text-destructive"
         >
           <Trash2 className="h-3.5 w-3.5" />

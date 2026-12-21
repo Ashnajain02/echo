@@ -1,31 +1,35 @@
-import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
-import type { JournalEntry, Mood, JournalComment } from '@/types';
+import React, { createContext, useContext, useEffect, useMemo, useState, useRef, useCallback } from 'react';
+import type { JournalEntry, JournalComment } from '@/types';
 import { useAuth } from './AuthContext';
+import { useSerialQueue } from '@/hooks/useSerialQueue';
 import { supabase } from '@/integrations/supabase/client';
 
-import { encryptJournalEntry, decryptJournalEntry } from '@/utils/encryption';
+import { encryptJournalEntry, encryptText, decryptJournalEntry, decryptText } from '@/utils/encryption';
 import { mapDbRowToJournalEntry, buildDbPayload } from '@/utils/journalEntryMapper';
-import { getLocalDate, getUtcTimestamp, getUserTimezone } from '@/utils/dateUtils';
+import { assertRowUpdated, fetchAllRows } from '@/utils/supabaseRows';
+import { getLocalDate } from '@/utils/dateUtils';
 import { logger } from '@/lib/logger';
 
 interface JournalContextType {
   entries: JournalEntry[];
-  currentEntry: JournalEntry | null;
   addEntry: (entry: JournalEntry) => Promise<void>;
   updateEntry: (entry: JournalEntry) => Promise<void>;
   updateEntryContent: (entryId: string, newContent: string) => Promise<void>;
+  /** Saves a reflection, or removes it when both values are null. */
+  updateReflection: (entryId: string, question: string | null, answer: string | null) => Promise<void>;
   deleteEntry: (id: string) => Promise<void>;
-  getEntryById: (id: string) => JournalEntry | undefined;
-  getEntriesByDate: (date: string) => JournalEntry[];
-  getEntriesByMood: (mood: Mood) => JournalEntry[];
-  createNewEntry: (date?: string) => JournalEntry;
-  setCurrentEntry: (entry: JournalEntry | null) => void;
-  searchEntries: (query: string) => JournalEntry[];
   addCommentToEntry: (entryId: string, content: string) => Promise<void>;
   deleteCommentFromEntry: (entryId: string, commentId: string) => Promise<void>;
   getRandomEntries: (count: number) => JournalEntry[];
   isLoading: boolean;
+  /** True when entries couldn't be loaded, so an empty list doesn't mean "no entries". */
+  loadFailed: boolean;
+  retryLoad: () => void;
 }
+
+const ENTRY_GONE = 'This entry was deleted somewhere else, so nothing was saved.';
+const ENTRY_LOCKED = "This entry couldn't be unlocked. Please reload the page before changing it.";
+const LOCKED_NOTICE = "<p><em>This entry couldn't be unlocked. It's still saved. Please reload the page to try again.</em></p>";
 
 const JournalContext = createContext<JournalContextType | undefined>(undefined);
 
@@ -61,6 +65,32 @@ async function fetchFreshEntryBlob(
   return { content: decrypted.content, comments: decrypted.comments ?? [] };
 }
 
+/**
+ * Turns a row into an entry. One that can't be decrypted still appears in the
+ * feed, with a notice in place of its text, so it neither hides the other
+ * entries nor looks deleted.
+ */
+async function readEntryRow(row: Parameters<typeof mapDbRowToJournalEntry>[0], userId: string): Promise<JournalEntry> {
+  const entry = mapDbRowToJournalEntry(row);
+  try {
+    const decrypted = await decryptJournalEntry(entry, userId);
+    // If only the answer fails it's an old, never-encrypted one that happens
+    // to look like ciphertext.
+    const stored = entry.reflectionAnswer;
+    const reflectionAnswer = stored && await decryptText(stored, userId).catch(() => stored);
+    return { ...decrypted, reflectionAnswer };
+  } catch {
+    return {
+      ...entry,
+      content: LOCKED_NOTICE,
+      comments: [],
+      reflectionQuestion: undefined,
+      reflectionAnswer: undefined,
+      decryptionFailed: true,
+    };
+  }
+}
+
 export const useJournal = () => {
   const context = useContext(JournalContext);
   if (!context) {
@@ -74,71 +104,72 @@ interface JournalProviderProps {
 }
 
 export const JournalProvider = ({ children }: JournalProviderProps) => {
-  const [entries, setEntries] = useState<JournalEntry[]>([]);
-  const [currentEntry, setCurrentEntry] = useState<JournalEntry | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
   const { authState } = useAuth();
-  const hasLoadedEntriesRef = useRef(false);
-  const currentUserIdRef = useRef<string | null>(null);
-  
+  const userId = authState.user?.id;
+  const [entries, setEntries] = useState<JournalEntry[]>([]);
+  const [load, setLoad] = useState<{ userId?: string; status: 'done' | 'failed' }>({ status: 'done' });
+  const [attempt, setAttempt] = useState(0);
+
+  // Lets the write functions read current entries without being recreated on
+  // every change.
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+
   useEffect(() => {
-    const fetchEntries = async () => {
-      if (!authState.user) {
-        setEntries([]);
-        setIsLoading(false);
-        hasLoadedEntriesRef.current = false;
-        currentUserIdRef.current = null;
-        return;
-      }
+    setEntries([]);
+    setLoad({ status: 'done' });
+    if (!userId) return;
 
-      if (hasLoadedEntriesRef.current && currentUserIdRef.current === authState.user.id) {
-        setIsLoading(false);
-        return;
-      }
-
-      if (currentUserIdRef.current !== authState.user.id) {
-        setIsLoading(true);
-        
-        try {
-          const { data, error } = await supabase
+    let cancelled = false;
+    const loadEntries = async () => {
+      try {
+        const rows = await fetchAllRows((from, to) =>
+          supabase
             .from('journal_entries')
             .select('*')
-            .eq('user_id', authState.user.id)
+            .eq('user_id', userId)
             .eq('status', 'published')
-            .order('timestamp_started', { ascending: false });
-
-          if (error) throw error;
-
-          const transformedEntries: JournalEntry[] = [];
-          
-          for (const row of data) {
-            const journalEntry = mapDbRowToJournalEntry(row);
-            const decryptedEntry = await decryptJournalEntry(journalEntry, authState.user.id);
-            transformedEntries.push(decryptedEntry);
-          }
-
-          setEntries(transformedEntries);
-          hasLoadedEntriesRef.current = true;
-          currentUserIdRef.current = authState.user.id;
-        } catch (error: unknown) {
-          logger.error('JournalContext', 'failed to load journal entries:', error);
-        } finally {
-          setIsLoading(false);
-        }
+            .order('timestamp_started', { ascending: false })
+            .order('id')
+            .range(from, to),
+        );
+        const loaded = await Promise.all(rows.map((row) => readEntryRow(row, userId)));
+        if (cancelled) return;
+        setEntries(loaded);
+        setLoad({ userId, status: 'done' });
+      } catch (error: unknown) {
+        if (cancelled) return;
+        logger.error('JournalContext', 'failed to load journal entries:', error);
+        setLoad({ userId, status: 'failed' });
       }
     };
+    loadEntries();
 
-    fetchEntries();
-  }, [authState.user?.id]);
-  
-  const userId = authState.user?.id;
+    return () => { cancelled = true; };
+  }, [userId, attempt]);
+
+  const isLoading = !!userId && load.userId !== userId;
+  const loadFailed = !!userId && load.userId === userId && load.status === 'failed';
+  const retryLoad = useCallback(() => setAttempt((n) => n + 1), []);
+
+  const requireEntry = useCallback((entryId: string): JournalEntry => {
+    const entry = entriesRef.current.find((e) => e.id === entryId);
+    if (!entry) throw new Error('Entry not found');
+    if (entry.decryptionFailed) throw new Error(ENTRY_LOCKED);
+    return entry;
+  }, []);
 
   const getRandomEntries = useCallback((count: number): JournalEntry[] => {
     const today = getLocalDate();
     const pastEntries = entries.filter(e => e.date !== today);
     if (pastEntries.length === 0) return [];
-    const shuffled = [...pastEntries].sort(() => Math.random() - 0.5);
-    return shuffled.slice(0, Math.min(count, shuffled.length));
+    // Fisher-Yates: sorting by a random comparator favours some entries.
+    const shuffled = [...pastEntries];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return shuffled.slice(0, count);
   }, [entries]);
 
   const addEntry = useCallback(async (entry: JournalEntry) => {
@@ -153,11 +184,12 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
   }, [userId]);
 
   const updateEntry = useCallback(async (updatedEntry: JournalEntry) => {
-    if (!userId) return;
+    if (!userId) throw new Error('Authentication required');
+    if (updatedEntry.decryptionFailed) throw new Error(ENTRY_LOCKED);
 
     try {
       const now = new Date();
-      // Mood/track/weather/reflection genuinely come from this editing
+      // Mood/track/weather genuinely come from this editing
       // session — that's what's being saved. Comments don't: this view
       // doesn't show or edit them (see JournalEditorInline), so carry
       // forward whatever is *actually* on the row right now rather than
@@ -172,15 +204,24 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
       );
       const payload = buildDbPayload(updatedEntry, encryptedEntry.content);
 
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('journal_entries')
         .update({ ...payload, updated_at: now.toISOString() })
-        .eq('id', updatedEntry.id);
+        .eq('id', updatedEntry.id)
+        .select('id');
 
       if (error) throw error;
+      assertRowUpdated(data, ENTRY_GONE);
 
-      const withTimestamp = { ...updatedEntry, comments: fresh.comments, updatedAt: now.getTime() };
-      setEntries(prev => prev.map(e => e.id === updatedEntry.id ? withTimestamp : e));
+      setEntries(prev => prev.map(e => e.id === updatedEntry.id
+        ? {
+            ...updatedEntry,
+            comments: fresh.comments,
+            reflectionQuestion: e.reflectionQuestion,
+            reflectionAnswer: e.reflectionAnswer,
+            updatedAt: now.getTime(),
+          }
+        : e));
     } catch (error: unknown) {
       logger.error('JournalContext', 'updateEntry failed:', error);
       throw error;
@@ -189,7 +230,7 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
 
   const updateEntryContent = useCallback(async (entryId: string, newContent: string) => {
     if (!userId) throw new Error('Authentication required');
-    if (!entries.some(e => e.id === entryId)) throw new Error('Entry not found');
+    requireEntry(entryId);
 
     try {
       const now = new Date();
@@ -203,15 +244,17 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
         userId,
       );
 
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('journal_entries')
         .update({
           entry_text: encryptedEntry.content,
           updated_at: now.toISOString(),
         })
-        .eq('id', entryId);
+        .eq('id', entryId)
+        .select('id');
 
       if (error) throw error;
+      assertRowUpdated(data, ENTRY_GONE);
 
       setEntries(prev => prev.map(e =>
         e.id === entryId
@@ -222,7 +265,7 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
       logger.error('JournalContext', 'updateEntryContent failed:', error);
       throw error;
     }
-  }, [entries, userId]);
+  }, [requireEntry, userId]);
 
   const deleteEntry = useCallback(async (id: string) => {
     if (!userId) return;
@@ -237,32 +280,48 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
     }
   }, [userId]);
 
-  const getEntryById = useCallback(
-    (id: string) => entries.find(e => e.id === id),
-    [entries],
-  );
-  const getEntriesByDate = useCallback(
-    (date: string) => entries.filter(e => e.date === date),
-    [entries],
-  );
-  const getEntriesByMood = useCallback(
-    (mood: Mood) => entries.filter(e => e.mood === mood),
-    [entries],
-  );
+  const updateReflection = useCallback(async (
+    entryId: string,
+    question: string | null,
+    answer: string | null,
+  ) => {
+    if (!userId) throw new Error('Authentication required');
+    requireEntry(entryId);
 
-  const searchEntries = useCallback((query: string) => {
-    const lowercaseQuery = query.toLowerCase();
-    return entries.filter(e =>
-      e.content.toLowerCase().includes(lowercaseQuery) ||
-      e.weather?.location?.toLowerCase().includes(lowercaseQuery) ||
-      e.track?.name?.toLowerCase().includes(lowercaseQuery) ||
-      e.track?.artist?.toLowerCase().includes(lowercaseQuery),
-    );
-  }, [entries]);
+    try {
+      const now = new Date();
+      const { data, error } = await supabase
+        .from('journal_entries')
+        .update({
+          reflection_question: question,
+          reflection_answer: answer && await encryptText(answer, userId),
+          updated_at: now.toISOString(),
+        })
+        .eq('id', entryId)
+        .select('id');
+
+      if (error) throw error;
+      assertRowUpdated(data, ENTRY_GONE);
+
+      setEntries(prev => prev.map(e =>
+        e.id === entryId
+          ? {
+              ...e,
+              reflectionQuestion: question ?? undefined,
+              reflectionAnswer: answer ?? undefined,
+              updatedAt: now.getTime(),
+            }
+          : e,
+      ));
+    } catch (error: unknown) {
+      logger.error('JournalContext', 'updateReflection failed:', error);
+      throw error;
+    }
+  }, [requireEntry, userId]);
 
   const addCommentToEntry = useCallback(async (entryId: string, content: string) => {
-    if (!userId) return;
-    if (!entries.some(e => e.id === entryId)) throw new Error('Entry not found');
+    if (!userId) throw new Error('Authentication required');
+    requireEntry(entryId);
 
     try {
       const now = new Date();
@@ -283,15 +342,17 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
       const nextComments = [...fresh.comments, newComment];
       const encryptedEntry = await encryptJournalEntry({ content: fresh.content, comments: nextComments }, userId);
 
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('journal_entries')
         .update({
           entry_text: encryptedEntry.content,
           updated_at: now.toISOString(),
         })
-        .eq('id', entryId);
+        .eq('id', entryId)
+        .select('id');
 
       if (error) throw error;
+      assertRowUpdated(data, ENTRY_GONE);
 
       setEntries(prev => prev.map(e =>
         e.id === entryId
@@ -302,11 +363,11 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
       logger.error('JournalContext', 'addCommentToEntry failed:', error);
       throw error;
     }
-  }, [entries, userId]);
+  }, [requireEntry, userId]);
 
   const deleteCommentFromEntry = useCallback(async (entryId: string, commentId: string) => {
-    if (!userId) return;
-    if (!entries.some(e => e.id === entryId)) throw new Error('Entry not found');
+    if (!userId) throw new Error('Authentication required');
+    requireEntry(entryId);
 
     try {
       // See fetchFreshEntryBlob: delete from the row as it actually is
@@ -316,15 +377,17 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
       const encryptedEntry = await encryptJournalEntry({ content: fresh.content, comments: nextComments }, userId);
 
       const now = new Date();
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('journal_entries')
         .update({
           entry_text: encryptedEntry.content,
           updated_at: now.toISOString(),
         })
-        .eq('id', entryId);
+        .eq('id', entryId)
+        .select('id');
 
       if (error) throw error;
+      assertRowUpdated(data, ENTRY_GONE);
 
       setEntries(prev => prev.map(e =>
         e.id === entryId
@@ -335,52 +398,43 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
       logger.error('JournalContext', 'deleteCommentFromEntry failed:', error);
       throw error;
     }
-  }, [entries, userId]);
+  }, [requireEntry, userId]);
 
-  const createNewEntry = useCallback((date?: string): JournalEntry => ({
-    id: `temp-${Date.now()}`,
-    content: '',
-    date: date || getLocalDate(),
-    timestamp: getUtcTimestamp(),
-    timezone: getUserTimezone(),
-    mood: 'neutral',
-    createdAt: Date.now(),
-    comments: [],
-  }), []);
+  // Content and comments share one encrypted column, so each of these reads the
+  // row and writes it back. Running them one at a time stops two quick changes
+  // (a checkbox, then a note) from overwriting each other.
+  const enqueue = useSerialQueue();
+  const writes = useMemo(() => {
+    const queued = <A extends unknown[]>(write: (...args: A) => Promise<void>) =>
+      (...args: A) => enqueue(() => write(...args));
+    return {
+      updateEntry: queued(updateEntry),
+      updateEntryContent: queued(updateEntryContent),
+      addCommentToEntry: queued(addCommentToEntry),
+      deleteCommentFromEntry: queued(deleteCommentFromEntry),
+    };
+  }, [enqueue, updateEntry, updateEntryContent, addCommentToEntry, deleteCommentFromEntry]);
 
-  const value = React.useMemo(() => ({
+  const value = useMemo<JournalContextType>(() => ({
+    ...writes,
     entries,
-    currentEntry,
     addEntry,
-    updateEntry,
-    updateEntryContent,
+    updateReflection,
     deleteEntry,
-    getEntryById,
-    getEntriesByDate,
-    getEntriesByMood,
-    createNewEntry,
-    setCurrentEntry,
-    searchEntries,
-    addCommentToEntry,
-    deleteCommentFromEntry,
     getRandomEntries,
     isLoading,
+    loadFailed,
+    retryLoad,
   }), [
+    writes,
     entries,
-    currentEntry,
-    isLoading,
     addEntry,
-    updateEntry,
-    updateEntryContent,
+    updateReflection,
     deleteEntry,
-    getEntryById,
-    getEntriesByDate,
-    getEntriesByMood,
-    createNewEntry,
-    searchEntries,
-    addCommentToEntry,
-    deleteCommentFromEntry,
     getRandomEntries,
+    isLoading,
+    loadFailed,
+    retryLoad,
   ]);
 
   return (

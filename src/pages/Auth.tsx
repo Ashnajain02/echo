@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { createPath, useLocation, useNavigate, useSearchParams, type Path } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -17,49 +17,40 @@ const Auth = () => {
   const [resetSuccess, setResetSuccess] = useState(false);
   const [tokenError, setTokenError] = useState(false);
   const [showUpdateTab, setShowUpdateTab] = useState(false);
-  const [recoveryToken, setRecoveryToken] = useState<string | null>(null);
-  const [refreshToken, setRefreshToken] = useState<string | null>(null);
   const [initialLoadComplete, setInitialLoadComplete] = useState(false);
-  const { authState } = useAuth();
+  const { authState, isPasswordRecovery, finishPasswordRecovery } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  
-  // Redirect if already authenticated
-  useEffect(() => {
-    if (authState.user && !authState.loading) {
-      navigate('/');
-    }
-  }, [authState.user, authState.loading, navigate]);
 
-  // Process URL hash parameters and query parameters only on initial load
+  // Where a protected page sent the user here from (see ProtectedRoute).
+  const from = (location.state as { from?: Partial<Path> } | null)?.from;
+  const destination = from?.pathname ? createPath(from) : '/';
+
+  // Redirect if already authenticated. A recovery link signs the user in too,
+  // but they still need this page to choose a new password.
+  useEffect(() => {
+    if (authState.user && !authState.loading && !isPasswordRecovery) {
+      navigate(destination, { replace: true });
+    }
+  }, [authState.user, authState.loading, isPasswordRecovery, navigate, destination]);
+
+  useEffect(() => {
+    if (isPasswordRecovery) {
+      setActiveTab('update-password');
+      setShowUpdateTab(true);
+    }
+  }, [isPasswordRecovery]);
+
+  // Process the URL only on initial load
   useEffect(() => {
     if (initialLoadComplete) return;
 
-    // First check for hash parameters from recovery links
-    if (window.location.hash) {
-      const hashParams = new URLSearchParams(window.location.hash.substring(1));
-      const accessToken = hashParams.get('access_token');
-      const refreshTokenFromHash = hashParams.get('refresh_token');
-      const type = hashParams.get('type');
-      
-      if (accessToken && type === 'recovery') {
-        // We have a recovery token in the URL
-        setActiveTab('update-password');
-        setShowUpdateTab(true);
-        setRecoveryToken(accessToken);
-        setRefreshToken(refreshTokenFromHash);
-        
-        // Clean the URL to remove the token for security
-        window.history.replaceState({}, document.title, window.location.pathname + '?tab=update-password');
-        setInitialLoadComplete(true);
-        return; // Exit early since we processed the token
-      }
-    }
-    
-    // Then check URL query parameters
     const tab = searchParams.get('tab');
-    const error = searchParams.get('error');
-    const errorCode = searchParams.get('error_code');
+    // An expired or used link reports its error in the hash or the query.
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const error = searchParams.get('error') ?? hashParams.get('error');
+    const errorCode = searchParams.get('error_code') ?? hashParams.get('error_code');
     
     if (error && (errorCode === 'otp_expired' || error === 'access_denied')) {
       setTokenError(true);
@@ -97,6 +88,7 @@ const Auth = () => {
   };
   
   const handleBackToSignIn = () => {
+    finishPasswordRecovery();
     setActiveTab('signin');
     const newSearchParams = new URLSearchParams(searchParams);
     newSearchParams.delete('tab');
@@ -154,15 +146,12 @@ const Auth = () => {
               <TabsContent value="reset">
                 <ResetPasswordForm 
                   onBackToSignIn={handleBackToSignIn}
-                  tokenError={tokenError} 
                 />
               </TabsContent>
               
               <TabsContent value="update-password">
                 <UpdatePasswordForm 
-                  onBackToSignIn={handleBackToSignIn} 
-                  recoveryToken={recoveryToken}
-                  refreshToken={refreshToken}
+                  onBackToSignIn={handleBackToSignIn}
                 />
               </TabsContent>
             </Tabs>
