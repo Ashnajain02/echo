@@ -1,147 +1,101 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import PinnedScene from './PinnedScene';
+import { ease, partOf } from './sceneTiming';
 
-const SOURCE_TEXT = 'Your thoughts are always protected';
-const WORDS = SOURCE_TEXT.split(' ');
+const SENTENCE = 'Your thoughts are always protected';
+const WORDS = SENTENCE.split(' ');
+const LETTER_COUNT = WORDS.join('').length;
 
-// Each character needs: word index, char index within word, and the actual char
-interface CharInfo {
-  char: string;
-  wordIdx: number;
-  charIdx: number;
+interface Point {
+  x: number;
+  y: number;
 }
 
-const ALL_CHARS: CharInfo[] = [];
-WORDS.forEach((word, wi) => {
-  word.split('').forEach((char, ci) => {
-    ALL_CHARS.push({ char, wordIdx: wi, charIdx: ci });
-  });
+/** The lock, in units of the letters' size, around its center. */
+const BODY = { width: 5.4, height: 4, top: -1 };
+const SHACKLE = { letters: 9, radius: 1.75, gap: 0.75 };
+
+/** A place on the lock for every letter: over the shackle, then down, along and back up the body. */
+const LOCK: Point[] = Array.from({ length: LETTER_COUNT }, (_, index) => {
+  if (index < SHACKLE.letters) {
+    const angle = Math.PI * (1 + index / (SHACKLE.letters - 1));
+    return { x: Math.cos(angle) * SHACKLE.radius, y: BODY.top - SHACKLE.gap + Math.sin(angle) * SHACKLE.radius };
+  }
+  const { width, height, top } = BODY;
+  const right = width / 2;
+  let along = ((index - SHACKLE.letters) / (LETTER_COUNT - SHACKLE.letters)) * 2 * (width + height);
+  if (along < height) return { x: -right, y: top + along };
+  along -= height;
+  if (along < width) return { x: -right + along, y: top + height };
+  along -= width;
+  if (along < height) return { x: right, y: top + height - along };
+  along -= height;
+  return { x: right - along, y: top };
 });
 
-function buildLockPoints(count: number): { x: number; y: number }[] {
-  const points: { x: number; y: number }[] = [];
-  const shackleCount = Math.floor(count * 0.35);
-  for (let i = 0; i < shackleCount; i++) {
-    const angle = Math.PI + (Math.PI * i) / (shackleCount - 1);
-    points.push({
-      x: 0.5 + Math.cos(angle) * 0.22,
-      y: 0.15 + Math.sin(angle) * 0.22,
-    });
-  }
-  const bodyCount = count - shackleCount;
-  const side = Math.max(1, Math.floor(bodyCount / 4));
-  for (let i = 0; i < side; i++) points.push({ x: 0.28, y: 0.15 + (i / side) * 0.65 });
-  for (let i = 0; i < side; i++) points.push({ x: 0.28 + (i / side) * 0.44, y: 0.8 });
-  for (let i = 0; i < side; i++) points.push({ x: 0.72, y: 0.8 - (i / side) * 0.65 });
-  for (let i = 0; i < side; i++) points.push({ x: 0.72 - (i / side) * 0.44, y: 0.15 });
-  return points.slice(0, count);
+/** How far each letter of the sentence is from its place on the lock, in pixels. */
+function measureMoves(sentence: HTMLElement): Point[] {
+  const size = parseFloat(getComputedStyle(sentence).fontSize);
+  const center = { x: sentence.offsetWidth / 2, y: sentence.offsetHeight / 2 };
+  return Array.from(sentence.querySelectorAll<HTMLElement>('[data-letter]'), (letter, index) => ({
+    x: center.x + LOCK[index].x * size - (letter.offsetLeft + letter.offsetWidth / 2),
+    y: center.y + LOCK[index].y * size - (letter.offsetTop + letter.offsetHeight / 2),
+  }));
 }
 
-// Build text positions: words centered on rows
-function buildTextPositions(): { x: number; y: number }[] {
-  const positions: { x: number; y: number }[] = [];
-  // Row 1: "Your thoughts are always"  Row 2: "protected"
-  const rows = [
-    ['Your', 'thoughts', 'are', 'always'],
-    ['protected'],
-  ];
+const Sentence: React.FC<{ progress: number }> = ({ progress }) => {
+  const sentenceRef = useRef<HTMLParagraphElement>(null);
+  const [moves, setMoves] = useState<Point[]>([]);
 
-  const charWidth = 0.032;
-  const wordGap = 0.04;
-  const rowY = [0.42, 0.52];
-
-  rows.forEach((row, ri) => {
-    // Calculate total row width
-    let totalWidth = 0;
-    row.forEach((word, wi) => {
-      totalWidth += word.length * charWidth;
-      if (wi < row.length - 1) totalWidth += wordGap;
-    });
-
-    let x = 0.5 - totalWidth / 2;
-    row.forEach((word, wi) => {
-      for (let ci = 0; ci < word.length; ci++) {
-        positions.push({ x: x + ci * charWidth + charWidth / 2, y: rowY[ri] });
-      }
-      x += word.length * charWidth + wordGap;
-    });
-  });
-
-  return positions;
-}
-
-const textPositions = buildTextPositions();
-const lockPositions = buildLockPoints(ALL_CHARS.length);
-
-// Layout constants tuned to remove the dead-scroll trail after the animation:
-//   - The sticky surface is sized to fit the letters tightly,
-//     so when it eventually slides out of view there's no large empty centered
-//     band to scroll through.
-//   - The outer wrapper is just tall enough to give the sticky a comfortable
-//     pin window for the animation to play (OUTER_VH - STICKY_VH = pin travel),
-//     then the next section follows immediately.
-const STICKY_VH = 60;
-const OUTER_VH = 100;
-const PIN_TRAVEL_VH = OUTER_VH - STICKY_VH; // = animation scroll duration
-
-const EncryptionAnimation: React.FC = () => {
-  const outerRef = useRef<HTMLDivElement>(null);
-  const [progress, setProgress] = useState(0);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      const el = outerRef.current;
-      if (!el) return;
-
-      // Pin travel in pixels = how far the user can scroll while the sticky is
-      // still pinned. Progress runs 0 → 1 across that range.
-      const pinTravelPx = window.innerHeight * (PIN_TRAVEL_VH / 100);
-      if (pinTravelPx <= 0) return;
-      const scrolled = -el.getBoundingClientRect().top;
-      const t = scrolled / pinTravelPx;
-      setProgress(Math.max(0, Math.min(1, t)));
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener('scroll', handleScroll);
+  useLayoutEffect(() => {
+    const sentence = sentenceRef.current;
+    if (!sentence) return;
+    const measure = () => setMoves(measureMoves(sentence));
+    measure();
+    // The letters move when the font arrives or the screen changes size.
+    const observer = new ResizeObserver(measure);
+    observer.observe(sentence);
+    void document.fonts?.ready.then(measure);
+    return () => observer.disconnect();
   }, []);
 
-  // Ease the progress for smoother feel
-  const ease = progress < 0.5
-    ? 2 * progress * progress
-    : 1 - Math.pow(-2 * progress + 2, 2) / 2;
-
+  let index = -1;
   return (
-    <div ref={outerRef} style={{ height: `${OUTER_VH}vh` }} className="relative">
-      <div
-        className="sticky top-0 flex flex-col items-center justify-center px-6"
-        style={{ height: `${STICKY_VH}vh` }}
-      >
-        <div className="relative w-full max-w-2xl mx-auto" style={{ height: '320px' }}>
-          {ALL_CHARS.map((c, i) => {
-            const tp = textPositions[i] || { x: 0.5, y: 0.5 };
-            const lp = lockPositions[i] || { x: 0.5, y: 0.5 };
-            const x = tp.x + (lp.x - tp.x) * ease;
-            const y = tp.y + (lp.y - tp.y) * ease;
-
-            return (
-              <span
-                key={i}
-                className="absolute font-display text-3xl md:text-4xl text-foreground"
-                style={{
-                  left: `${x * 100}%`,
-                  top: `${y * 100}%`,
-                  transform: 'translate(-50%, -50%)',
-                }}
-              >
-                {c.char}
-              </span>
-            );
-          })}
-        </div>
-      </div>
-    </div>
+    <p ref={sentenceRef} aria-hidden="true" className="relative max-w-3xl text-balance text-center font-display text-[2.3rem] leading-tight md:text-[3.4rem]">
+      {WORDS.map((word) => (
+        <React.Fragment key={word}>
+          <span className="whitespace-nowrap">
+            {[...word].map((letter, position) => {
+              index += 1;
+              const move = moves[index] ?? { x: 0, y: 0 };
+              return (
+                <span
+                  key={position}
+                  data-letter
+                  className="inline-block"
+                  style={{ transform: `translate(${move.x * progress}px, ${move.y * progress}px)` }}
+                >
+                  {letter}
+                </span>
+              );
+            })}
+          </span>{' '}
+        </React.Fragment>
+      ))}
+    </p>
   );
 };
+
+/** A sentence about privacy whose letters gather into a lock. */
+const EncryptionAnimation: React.FC = () => (
+  <PinnedScene length={0.8} still={0}>
+    {(progress) => (
+      <>
+        <h2 className="sr-only">{SENTENCE}</h2>
+        <Sentence progress={ease(partOf(progress, 0.1, 0.8))} />
+      </>
+    )}
+  </PinnedScene>
+);
 
 export default EncryptionAnimation;
