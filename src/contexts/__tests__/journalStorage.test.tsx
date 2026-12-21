@@ -234,7 +234,7 @@ describe('drafts open in two places', () => {
       expect(db.journal_entries[0].updated_at).toBe(TIME);
       type('<p>changed</p>');
       await act(() => vi.advanceTimersByTimeAsync(1500));
-      expect((await readRow()).content).toBe('<p>changed</p>');
+      await waitFor(async () => expect((await readRow()).content).toBe('<p>changed</p>'));
     } finally {
       vi.useRealTimers();
     }
@@ -247,15 +247,15 @@ describe('drafts open in two places', () => {
       control.failWrites = true;
       type('<p>one</p>');
       await act(() => vi.advanceTimersByTimeAsync(1500));
-      expect(drafts.autoSaveError).toBeTruthy();
+      await waitFor(() => expect(drafts.autoSaveError).toBeTruthy());
       const leaving = new Event('beforeunload', { cancelable: true });
       window.dispatchEvent(leaving);
       expect(leaving.defaultPrevented).toBe(true);
 
       control.failWrites = false;
       await act(() => vi.advanceTimersByTimeAsync(60_000));
+      await waitFor(() => expect(drafts.autoSaveError).toBeNull());
       expect((await readRow()).content).toBe('<p>one</p>');
-      expect(drafts.autoSaveError).toBeNull();
     } finally {
       vi.useRealTimers();
     }
