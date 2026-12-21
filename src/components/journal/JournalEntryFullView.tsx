@@ -25,6 +25,8 @@ const JournalEditorInline = lazy(() => import('./JournalEditorInline'));
 
 interface JournalEntryFullViewProps {
   entry: JournalEntry;
+  /** Shown in place of the date. */
+  title?: string;
   className?: string;
   isPreview?: boolean;
   initialWeatherEnabled?: boolean;
@@ -48,6 +50,7 @@ const BLUR_STYLE_HIDDEN = {
  */
 const JournalEntryFullView: React.FC<JournalEntryFullViewProps> = ({
   entry,
+  title,
   className,
   isPreview = false,
   initialWeatherEnabled,
@@ -82,16 +85,14 @@ const JournalEntryFullView: React.FC<JournalEntryFullViewProps> = ({
     <EntryPageLayout
       date={entry.date}
       timestamp={entry.timestamp}
+      title={title}
       mood={entry.mood}
       weather={entry.weather}
       weatherEnabled={state.weatherEnabled}
       formatTemperature={state.formatTemp}
-      actions={!isPreview ? (
-        <EntryActions onEdit={state.startEditing} onDelete={state.handleDelete} />
-      ) : undefined}
       footer={!isPreview ? (
-        <div style={blurStyle}>
-          <div className="pb-4">
+        <div className="relative">
+          <div className="entry-actions [--menu-width:3rem]" style={blurStyle}>
             <ReflectionModule
               entryContent={entry.content}
               entryMood={entry.mood}
@@ -100,13 +101,14 @@ const JournalEntryFullView: React.FC<JournalEntryFullViewProps> = ({
               reflectionAnswer={entry.reflectionAnswer || null}
               onSave={state.handleSaveReflection}
             />
-          </div>
-          <div className="pb-6 pt-2">
             <CommentSection
               comments={entry.comments || []}
               onAddComment={state.handleAddComment}
               onDeleteComment={state.handleDeleteComment}
             />
+          </div>
+          <div className="absolute right-0 top-0">
+            <EntryActions onEdit={state.startEditing} onDelete={state.handleDelete} />
           </div>
         </div>
       ) : undefined}
@@ -153,7 +155,7 @@ const JournalEntryFullView: React.FC<JournalEntryFullViewProps> = ({
         </div>
         {state.shouldBlurContent && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <div className="bg-card/80 backdrop-blur-sm border border-border/50 px-5 py-2.5 rounded-full text-sm text-muted-foreground">
+            <div className="bg-card border border-border px-5 py-2.5 rounded-full text-sm">
               Play the song to read
             </div>
           </div>

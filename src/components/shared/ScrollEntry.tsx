@@ -1,20 +1,19 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { JournalEntry as JournalEntryType } from '@/types';
 import JournalEntryFullView from '@/components/journal/JournalEntryFullView';
-import { formatTimeAgo } from '@/utils/timeAgo';
 
 interface ScrollEntryProps {
   entry: JournalEntryType;
-  isPreview?: boolean;
-  showTimeAgo?: boolean;
+  /** Shown in place of the date, which moves to the line above it. */
+  title?: string;
 }
 
 /**
- * Wraps a JournalEntryFullView in a full-viewport scroll section.
- * Weather activates only when the entry is scrolled to the middle of the screen,
- * matching the landing page behavior.
+ * One entry in a scrolling page. Tall enough that a single entry, and its
+ * weather, has the screen mostly to itself. Weather starts once the entry
+ * reaches the middle of the screen.
  */
-const ScrollEntry: React.FC<ScrollEntryProps> = ({ entry, isPreview = false, showTimeAgo = false }) => {
+const ScrollEntry: React.FC<ScrollEntryProps> = ({ entry, title }) => {
   const [isInView, setIsInView] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -41,22 +40,9 @@ const ScrollEntry: React.FC<ScrollEntryProps> = ({ entry, isPreview = false, sho
       // continuous scroll feed with every entry already mounted, so a plain
       // element id is all "jump to entry" needs; no route to navigate.
       id={`entry-${entry.id}`}
-      className="min-h-screen flex items-center justify-center py-20"
+      className="min-h-[75vh] pb-24 md:pb-32 scroll-mt-10"
     >
-      <div className="w-full max-w-3xl mx-auto px-6 md:px-16">
-        {showTimeAgo && (
-          <div className="text-center mb-2">
-            <span className="text-xs text-muted-foreground/50 tracking-widest uppercase">
-              {formatTimeAgo(entry.timestamp)}
-            </span>
-          </div>
-        )}
-        <JournalEntryFullView
-          entry={entry}
-          isPreview={isPreview}
-          initialWeatherEnabled={isInView}
-        />
-      </div>
+      <JournalEntryFullView entry={entry} title={title} initialWeatherEnabled={isInView} />
     </div>
   );
 };

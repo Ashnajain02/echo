@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useAuth } from '@/contexts/AuthContext';
 import { GoogleAuthButton } from './GoogleAuthButton';
-import { Separator } from '@/components/ui/separator';
 
 const signInSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
@@ -49,14 +48,7 @@ export const SignInForm: React.FC<SignInFormProps> = ({ onForgotPassword, destin
     <div className="space-y-4">
       <GoogleAuthButton destination={destination} />
       
-      <div className="relative">
-        <div className="absolute inset-0 flex items-center">
-          <Separator className="w-full" />
-        </div>
-        <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-card px-2 text-muted-foreground">Or continue with email</span>
-        </div>
-      </div>
+      <p className="text-center text-sm text-muted-foreground">or with email</p>
 
       <Form {...form}>
         <form onSubmit={form.handleSubmit(handleSignIn)} className="space-y-4">
@@ -67,7 +59,7 @@ export const SignInForm: React.FC<SignInFormProps> = ({ onForgotPassword, destin
               <FormItem>
                 <FormLabel>Email</FormLabel>
                 <FormControl>
-                  <Input type="email" placeholder="Email" {...field} />
+                  <Input type="email" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -81,7 +73,7 @@ export const SignInForm: React.FC<SignInFormProps> = ({ onForgotPassword, destin
               <FormItem>
                 <FormLabel>Password</FormLabel>
                 <FormControl>
-                  <Input type="password" placeholder="Password" {...field} />
+                  <Input type="password" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -94,7 +86,7 @@ export const SignInForm: React.FC<SignInFormProps> = ({ onForgotPassword, destin
               className="w-full" 
               disabled={isLoading}
             >
-              {isLoading ? "Signing in..." : "Sign In"}
+              {isLoading ? "Signing in..." : "Sign in"}
             </Button>
             
             <Button

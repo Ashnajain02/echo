@@ -11,99 +11,82 @@
 @tailwind utilities;
 
 @layer base {
+  /* The design kit. Every page uses these, so change a color here and nowhere
+     else. Text comes in two shades only: foreground (words) and
+     muted-foreground (details). Primary is kept for the main action. */
   :root {
-    /* Soft, warm off-white palette */
     --background: 40 30% 96%;
-    --foreground: 0 0% 10%;
+    --foreground: 30 18% 11%;
 
-    --card: 40 20% 98%;
-    --card-foreground: 0 0% 10%;
+    --card: 40 43% 99%;
+    --card-foreground: 30 18% 11%;
+    --popover: 40 43% 99%;
+    --popover-foreground: 30 18% 11%;
 
-    --popover: 40 20% 98%;
-    --popover-foreground: 0 0% 10%;
-
-    /* Clean black/brown tones */
     --primary: 30 30% 35%;
-    --primary-foreground: 40 30% 96%;
+    --primary-foreground: 38 50% 97%;
 
-    --secondary: 40 12% 92%;
-    --secondary-foreground: 0 0% 15%;
+    /* One tint for everything hovered, selected or set back. */
+    --secondary: 39 30% 91%;
+    --secondary-foreground: 30 18% 11%;
+    --muted: 39 30% 91%;
+    --muted-foreground: 30 10% 36%;
+    --accent: 39 30% 91%;
+    --accent-foreground: 30 18% 11%;
 
-    --muted: 40 12% 90%;
-    --muted-foreground: 30 8% 40%;
-
-    --accent: 35 15% 90%;
-    --accent-foreground: 0 0% 10%;
-
-    --destructive: 0 50% 45%;
+    --destructive: 3 52% 42%;
     --destructive-foreground: 0 0% 98%;
-
-    /* Semantic states — same soft/warm treatment as the rest of the palette */
     --success: 142 22% 36%;
     --success-foreground: 40 30% 96%;
-
-    --warning: 38 55% 42%;
+    --warning: 38 55% 34%;
     --warning-foreground: 40 30% 96%;
-
     --info: 210 20% 42%;
     --info-foreground: 40 30% 96%;
 
-    --border: 40 10% 85%;
-    --input: 40 10% 85%;
-    --ring: 30 25% 40%;
+    --border: 36 13% 78%;
+    --input: 36 12% 72%;
+    --ring: 30 30% 35%;
 
-    --radius: 0.5rem;
+    --radius: 0.625rem;
 
-
-    /* Typography */
     --font-display: 'Cormorant Garamond', Georgia, serif;
     --font-body: 'Inter', system-ui, sans-serif;
-    /* Handwriting accent — used sparingly, for moments that are meant to feel
-       written by hand rather than typeset (e.g. the "Sound becomes memory"
-       reveal). Not a general-purpose heading font. */
+    /* Handwriting, only for things written by hand, such as letters. */
     --font-script: 'Caveat', cursive;
   }
 
+  /* Evening colors: the same warm paper, by lamplight. */
   .dark {
-    /* Warm dark palette - soft and intimate */
-    --background: 30 15% 10%;
-    --foreground: 35 15% 85%;
+    --background: 30 12% 10%;
+    --foreground: 35 30% 89%;
 
-    --card: 30 12% 13%;
-    --card-foreground: 35 15% 85%;
+    --card: 34 17% 13%;
+    --card-foreground: 35 30% 89%;
+    --popover: 34 17% 13%;
+    --popover-foreground: 35 30% 89%;
 
-    --popover: 30 12% 13%;
-    --popover-foreground: 35 15% 85%;
+    --primary: 34 35% 66%;
+    --primary-foreground: 30 12% 10%;
 
-    --primary: 35 25% 65%;
-    --primary-foreground: 30 15% 10%;
+    --secondary: 33 15% 16%;
+    --secondary-foreground: 35 30% 89%;
+    --muted: 33 15% 16%;
+    --muted-foreground: 31 12% 65%;
+    --accent: 33 15% 16%;
+    --accent-foreground: 35 30% 89%;
 
-    --secondary: 30 10% 18%;
-    --secondary-foreground: 35 15% 80%;
-
-    --muted: 30 10% 18%;
-    --muted-foreground: 35 10% 55%;
-
-    --accent: 30 12% 20%;
-    --accent-foreground: 35 15% 85%;
-
-    --destructive: 0 35% 40%;
-    --destructive-foreground: 35 15% 90%;
-
-    /* Semantic states — same soft/warm treatment as the rest of the palette */
-    --success: 142 18% 55%;
+    --destructive: 5 60% 72%;
+    --destructive-foreground: 30 12% 10%;
+    --success: 142 22% 64%;
     --success-foreground: 30 15% 10%;
-
-    --warning: 38 40% 58%;
+    --warning: 38 48% 64%;
     --warning-foreground: 30 15% 10%;
-
-    --info: 210 18% 62%;
+    --info: 210 22% 68%;
     --info-foreground: 30 15% 10%;
 
-    --border: 30 10% 22%;
-    --input: 30 10% 22%;
-    --ring: 35 25% 60%;
-
+    --border: 32 11% 26%;
+    --input: 32 10% 34%;
+    --ring: 34 35% 66%;
   }
 }
 
@@ -182,83 +165,63 @@
 }
 
 @layer components {
-  .journal-card {
-    @apply bg-card text-card-foreground rounded-md border shadow-sm p-8;
-    box-shadow: 0 1px 3px hsl(var(--foreground) / 0.03);
-  }
-  
-  .journal-input {
-    @apply w-full resize-none bg-transparent focus:outline-none focus:ring-0 border-0 p-4;
-    font-family: var(--font-body);
-    font-size: 1.0625rem;
-    line-height: 1.7;
-    letter-spacing: -0.01em;
-  }
-  
-  .mood-emoji {
-    @apply text-2xl cursor-pointer transition-all duration-300;
+  /* The one page column. Every signed-in page sits in it. */
+  .page {
+    @apply w-full max-w-[42rem] mx-auto px-6 md:px-8 pt-7 md:pt-12 pb-20;
   }
 
-  .mood-emoji:hover {
-    transform: scale(1.1);
-  }
-  
-  .weather-icon {
-    @apply w-8 h-8 text-muted-foreground;
-  }
-
-  /* Entry header metadata — Time / Location / Weather / Mood ledger row.
-     Vertical dividers between fields only — no top/bottom rule, so it reads
-     as a row of stats rather than a boxed-in grid/table. */
-  .entry-ledger {
-    @apply grid grid-cols-2 md:grid-cols-4;
+  .page-title {
+    @apply text-[2.3rem] md:text-[2.9rem];
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: -0.015em;
+    line-height: 1.1;
+    text-wrap: balance;
   }
 
-  .entry-ledger-field {
-    @apply text-center py-3.5 px-2;
+  .section-title {
+    @apply text-2xl;
+    font-family: var(--font-display);
+    font-weight: 500;
+    line-height: 1.2;
   }
 
-  .entry-ledger-field:not(:last-child) {
-    border-right: 1px solid hsl(var(--muted-foreground) / 0.3);
+  /* Time, place, weather and mood on one quiet line. */
+  .detail-line {
+    @apply flex flex-wrap gap-y-0.5 text-sm text-muted-foreground;
   }
 
-  @media (max-width: 767px) {
-    .entry-ledger-field:nth-child(2n) {
-      border-right: none;
-    }
+  .detail-line > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
-  .entry-ledger-field dt {
-    @apply text-[0.6875rem] uppercase tracking-wider text-muted-foreground font-medium mb-1;
+  .detail-line > *:not(:last-child)::after {
+    content: '\00b7';
+    @apply mx-2;
   }
 
-  .entry-ledger-field dd {
-    @apply text-sm font-medium text-foreground/90 m-0 flex items-center justify-center gap-1.5;
-    font-variant-numeric: tabular-nums;
+  /* A row in a list: divided by lines, never boxed. */
+  .list-row {
+    @apply flex items-center gap-4 min-h-[3.875rem] py-2.5 border-b border-border;
   }
 
-  /* Elevated card style */
-  .elevated-card {
-    @apply bg-card border rounded-md;
-    box-shadow: 
-      0 1px 2px hsl(var(--foreground) / 0.02),
-      0 4px 12px hsl(var(--foreground) / 0.04);
+  /* What can be done with an entry, in a row. A panel that one of them opens
+     goes under the row at full width, also below the entry's menu, which the
+     row leaves room for with --menu-width. */
+  .entry-actions {
+    @apply flex flex-wrap items-center gap-x-6;
+    padding-right: var(--menu-width, 0px);
   }
 
-  /* Subtle hover states */
-  .hover-lift {
-    @apply transition-all duration-300;
+  .entry-actions-panel {
+    order: 1;
+    flex-basis: calc(100% + var(--menu-width, 0px));
+    margin-right: calc(-1 * var(--menu-width, 0px));
   }
 
-  .hover-lift:hover {
-    transform: translateY(-1px);
-    box-shadow: 
-      0 2px 4px hsl(var(--foreground) / 0.03),
-      0 8px 24px hsl(var(--foreground) / 0.06);
-  }
-  
-  .transition-height {
-    transition: height 0.2s ease-out;
+  .quiet-action {
+    @apply inline-flex items-center gap-2 min-h-[2.75rem] rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-60;
   }
 
   /* Editorial link style */
@@ -337,7 +300,7 @@
   }
 
   .future-letter-composer-header {
-    @apply flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground mb-2.5;
+    @apply flex items-center gap-2 text-sm text-muted-foreground mb-2.5;
   }
 
   .future-letter-composer-textarea {
@@ -461,6 +424,12 @@
       animation: none;
     }
   }
+}
+
+/* Words fade out under the clear top bar instead of being cut off by it. */
+.fade-under-bar {
+  mask-image: linear-gradient(to bottom, transparent, black 1.75rem);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 1.75rem);
 }
 
 /* Utility for display font */

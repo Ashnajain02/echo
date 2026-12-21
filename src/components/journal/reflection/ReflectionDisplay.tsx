@@ -18,14 +18,14 @@ const ReflectionDisplay: React.FC<ReflectionDisplayProps> = ({
 }) => {
   return (
     <>
-      <div className="text-left whitespace-pre-wrap mb-2">{answer}</div>
-      <div className="flex justify-end space-x-2">
+      <div className="whitespace-pre-wrap break-words leading-relaxed">{answer}</div>
+      <div className="flex -ml-3">
         <Button
           variant="ghost"
           size="icon"
           onClick={onEdit}
           aria-label="Edit reflection"
-          className="h-8 w-8 p-0"
+          className="text-muted-foreground"
         >
           <Pencil className="h-4 w-4" />
         </Button>
@@ -35,7 +35,7 @@ const ReflectionDisplay: React.FC<ReflectionDisplayProps> = ({
           onClick={onDelete}
           disabled={isLoading}
           aria-label="Delete reflection"
-          className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+          className="text-muted-foreground hover:text-destructive"
         >
           <Trash2 className="h-4 w-4" />
         </Button>

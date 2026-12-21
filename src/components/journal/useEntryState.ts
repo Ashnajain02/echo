@@ -110,7 +110,7 @@ export function useEntryState({ entry, isPreview, initialWeatherEnabled }: UseEn
 
   // Weather is shown once the entry has been scrolled into view at least
   // once (see the latch above), gated by the account-wide "Show weather
-  // effects" setting (Settings > Display) — there's no more per-entry
+  // effects" setting (in Settings) — there's no more per-entry
   // override. Which entry actually renders it, if any, is decided by
   // WeatherOverlayContext based on real-time visibility.
   const weatherEnabled = hasBeenInView && !preferences?.disable_weather_effects;

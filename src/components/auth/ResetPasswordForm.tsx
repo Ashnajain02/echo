@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useAuth } from '@/contexts/AuthContext';
-import { AlertTriangle, CheckCircle } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 
 const resetPasswordSchema = z.object({
@@ -56,12 +56,9 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({ onBackToSi
           </AlertDescription>
         </Alert>
       ) : (
-        <Alert variant="info" className="mb-4">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertDescription>
-            Enter your email address and we'll send you a link to reset your password.
-          </AlertDescription>
-        </Alert>
+        <p className="mb-6 text-center text-muted-foreground">
+          Enter your email address and we'll send you a link to reset your password.
+        </p>
       )}
       
       <Form {...form}>
@@ -73,7 +70,7 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({ onBackToSi
               <FormItem>
                 <FormLabel>Email</FormLabel>
                 <FormControl>
-                  <Input type="email" placeholder="Your email address" {...field} />
+                  <Input type="email" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -85,7 +82,7 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({ onBackToSi
             className="w-full" 
             disabled={isLoading}
           >
-            {isLoading ? "Sending..." : "Send Reset Link"}
+            {isLoading ? "Sending..." : "Send reset link"}
           </Button>
           
           <Button
@@ -94,7 +91,7 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({ onBackToSi
             className="w-full text-sm"
             onClick={onBackToSignIn}
           >
-            Back to Sign In
+            Back to sign in
           </Button>
         </form>
       </Form>

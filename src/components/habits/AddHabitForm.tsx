@@ -22,17 +22,18 @@ export const AddHabitForm: React.FC<AddHabitFormProps> = ({ onAdd }) => {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex gap-2">
+    <form onSubmit={handleSubmit} className="flex items-center gap-4 min-h-[4rem]">
+      <span aria-hidden="true" className="flex h-[1.6rem] w-[1.6rem] shrink-0 items-center justify-center rounded-full border border-dashed border-muted-foreground text-muted-foreground">
+        <Plus className="h-3.5 w-3.5" />
+      </span>
       <Input
         value={name}
         onChange={(e) => setName(e.target.value)}
-        placeholder="Add a new habit..."
-        className="flex-1"
+        placeholder="Add a habit"
+        aria-label="New habit"
+        className="flex-1 border-transparent bg-transparent px-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:border-b-primary rounded-none"
       />
-      <Button type="submit" disabled={isSaving || !name.trim()}>
-        <Plus className="h-4 w-4 mr-2" />
-        Add
-      </Button>
+      <Button type="submit" variant="outline" disabled={isSaving || !name.trim()}>Add</Button>
     </form>
   );
 };

@@ -24,26 +24,23 @@ const MoodSelector: React.FC<MoodSelectorProps> = ({ selectedMood, onChange, cla
   ];
 
   return (
-    <div className={cn("flex flex-col sm:flex-row sm:items-center gap-3", className)}>
-      <p className="text-sm text-muted-foreground">How are you feeling?</p>
-      <div className="flex flex-wrap gap-2">
-        {moodOptions.map((mood) => (
-          <button
-            key={mood.value}
-            type="button"
-            aria-pressed={selectedMood === mood.value}
-            onClick={() => onChange(mood.value)}
-            className={cn(
-              "px-3 py-1.5 text-sm rounded-full border transition-all duration-200",
-              selectedMood === mood.value 
-                ? "bg-foreground text-background border-foreground" 
-                : "bg-transparent text-muted-foreground border-border hover:border-foreground hover:text-foreground"
-            )}
-          >
-            {mood.label}
-          </button>
-        ))}
-      </div>
+    <div role="group" aria-label="How are you feeling?" className={cn("flex flex-wrap gap-2", className)}>
+      {moodOptions.map((mood) => (
+        <button
+          key={mood.value}
+          type="button"
+          aria-pressed={selectedMood === mood.value}
+          onClick={() => onChange(mood.value)}
+          className={cn(
+            "min-h-9 px-3.5 text-sm rounded-full border transition-colors",
+            selectedMood === mood.value
+              ? "bg-foreground text-background border-foreground"
+              : "text-muted-foreground border-input hover:bg-accent hover:text-foreground"
+          )}
+        >
+          {mood.label}
+        </button>
+      ))}
     </div>
   );
 };

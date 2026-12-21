@@ -66,13 +66,13 @@ interface DefaultErrorFallbackProps {
 const DefaultErrorFallback: React.FC<DefaultErrorFallbackProps> = ({ error, reset }) => (
   <div className="min-h-[60vh] flex items-center justify-center px-6">
     <div className="max-w-md text-center">
-      <p className="text-xs tracking-[0.4em] uppercase text-muted-foreground/60 mb-4">
+      <p className="text-sm text-muted-foreground mb-2">
         Something broke
       </p>
-      <h2 className="font-display text-3xl md:text-4xl font-normal text-foreground tracking-tight mb-4">
+      <h2 className="page-title mb-4">
         This page hit a snag.
       </h2>
-      <p className="font-display italic text-muted-foreground/80 mb-6 leading-relaxed">
+      <p className="text-muted-foreground mb-6">
         {isLoadError(error) ? 'Echo may have been updated. Reload the page to continue.' : 'Something went wrong. Please try again.'}
       </p>
       <div className="flex items-center justify-center gap-4">

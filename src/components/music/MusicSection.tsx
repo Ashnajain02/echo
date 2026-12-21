@@ -1,7 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { MusicTrack } from '@/types';
-import { Button } from '@/components/ui/button';
-import { Music, X } from 'lucide-react';
 import TrackSearch from './TrackSearch';
 import TrackClipPlayer from './TrackClipPlayer';
 import { trackEvent } from '@/lib/analytics';
@@ -9,11 +7,11 @@ import { trackEvent } from '@/lib/analytics';
 interface MusicSectionProps {
   selectedTrack: MusicTrack | null | undefined;
   onTrackSelect: (track: MusicTrack | undefined) => void;
+  isSearchOpen: boolean;
+  onSearchClose: () => void;
 }
 
-const MusicSection: React.FC<MusicSectionProps> = ({ selectedTrack, onTrackSelect }) => {
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-
+const MusicSection: React.FC<MusicSectionProps> = ({ selectedTrack, onTrackSelect, isSearchOpen, onSearchClose }) => {
   const handleTrackSelect = (track: MusicTrack) => {
     // Default clip: 0 to 30 seconds (or full preview if shorter)
     const durationSeconds = track.durationMs ? Math.floor(track.durationMs / 1000) : 30;
@@ -32,38 +30,20 @@ const MusicSection: React.FC<MusicSectionProps> = ({ selectedTrack, onTrackSelec
   };
 
   return (
-    <div>
-      {selectedTrack ? (
-        <div className="space-y-3">
+    <>
+      {selectedTrack && (
+        <div className="mt-7">
           <TrackClipPlayer
             track={selectedTrack}
             clipStartSeconds={selectedTrack.clipStartSeconds}
             clipEndSeconds={selectedTrack.clipEndSeconds}
           />
-          <div className="flex justify-end">
-            <Button variant="ghost" size="sm" onClick={handleRemove} className="text-muted-foreground text-xs h-7">
-              <X className="h-3 w-3 mr-1" />
-              Remove song
-            </Button>
-          </div>
+          <button type="button" onClick={handleRemove} className="quiet-action">Remove song</button>
         </div>
-      ) : (
-        <Button
-          variant="outline"
-          onClick={() => setIsSearchOpen(true)}
-          className="w-full border-dashed"
-        >
-          <Music className="mr-2 h-4 w-4" />
-          Add a song
-        </Button>
       )}
 
-      <TrackSearch
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        onTrackSelect={handleTrackSelect}
-      />
-    </div>
+      <TrackSearch isOpen={isSearchOpen} onClose={onSearchClose} onTrackSelect={handleTrackSelect} />
+    </>
   );
 };
 

@@ -9,13 +9,10 @@ import { logger } from '@/lib/logger';
 import { getErrorMessage } from '@/lib/errors';
 
 import { Button } from '@/components/ui/button';
-import MusicSection from '@/components/music/MusicSection';
 import { useWeatherData } from '@/hooks/useWeatherData';
-import MoodSelector from '@/components/MoodSelector';
-import WeatherDisplay from './WeatherDisplay';
+import EditorDetails from './EditorDetails';
 import RichTextEditor from './RichTextEditor';
 import EntryPageLayout from '@/components/shared/EntryPageLayout';
-import { X, Check } from 'lucide-react';
 
 interface JournalEditorInlineProps {
   entry: JournalEntry;
@@ -40,6 +37,7 @@ const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
   const {
     weatherData,
     isLoadingWeather,
+    locationError,
     handleGetWeather
   } = useWeatherData((restored ?? initialEntry).weather, { autoFetch: false });
 
@@ -121,50 +119,35 @@ const JournalEditorInline: React.FC<JournalEditorInlineProps> = ({
     <EntryPageLayout
       date={initialEntry.date}
       timestamp={initialEntry.timestamp}
-      mood={selectedMood}
       weather={weatherData || initialEntry.weather}
-      actions={
-        <WeatherDisplay
-          weatherData={weatherData}
-          isLoading={isLoadingWeather}
-          onRefresh={handleGetWeather}
+      details={
+        <EditorDetails
+          timestamp={initialEntry.timestamp}
+          weather={weatherData}
+          isLoadingWeather={isLoadingWeather}
+          weatherError={locationError}
+          onGetWeather={handleGetWeather}
+          mood={selectedMood}
+          onMoodChange={setSelectedMood}
+          track={selectedTrack}
+          onTrackChange={setSelectedTrack}
         />
       }
     >
-      {/* Music */}
-      <div className="mb-6">
-        <MusicSection selectedTrack={selectedTrack} onTrackSelect={setSelectedTrack} />
-      </div>
+      <RichTextEditor
+        content={content}
+        onChange={setContent}
+        onUploadingChange={setIsUploading}
+        placeholder="What's on your mind today..."
+        disabled={isSaving}
+      />
 
-      {/* Mood */}
-      <div className="mb-6">
-        <MoodSelector selectedMood={selectedMood} onChange={setSelectedMood} />
-      </div>
-
-      {/* Content */}
-      <div className="mb-8">
-        <RichTextEditor
-          content={content}
-          onChange={setContent}
-          onUploadingChange={setIsUploading}
-          placeholder="What's on your mind today..."
-          disabled={isSaving}
-        />
-      </div>
-
-      {/* Actions */}
-      <div className="flex items-center justify-end gap-3 pt-6">
+      <div className="flex items-center justify-end gap-2 pt-6">
         <Button variant="ghost" onClick={handleCancel} disabled={isSaving} className="text-muted-foreground">
-          <X className="h-4 w-4 mr-2" />
           Cancel
         </Button>
-        <Button
-          onClick={handleSave}
-          disabled={isSaving || isUploading}
-          className="bg-foreground text-background hover:bg-foreground/90"
-        >
-          <Check className="h-4 w-4 mr-2" />
-          {isSaving ? "Saving..." : "Save Changes"}
+        <Button onClick={handleSave} disabled={isSaving || isUploading}>
+          {isSaving ? "Saving..." : "Save changes"}
         </Button>
       </div>
     </EntryPageLayout>

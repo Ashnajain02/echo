@@ -24,9 +24,9 @@ const ReflectionQuestion: React.FC<ReflectionQuestionProps> = ({
   currentIndex
 }) => {
   return (
-    <div className={`flex justify-between items-start p-2 rounded-md ${!isEditing ? 'bg-muted/60' : ''}`}>
+    <div className="flex justify-between items-start gap-2">
       <div className="flex-1">
-        <div className="font-medium text-left">
+        <div className="section-title text-xl">
           {question}
         </div>
         {isEditing && totalQuestions > 1 && (
@@ -42,7 +42,7 @@ const ReflectionQuestion: React.FC<ReflectionQuestionProps> = ({
             variant="ghost"
             onClick={onCycle}
             disabled={isLoading}
-            className="h-8 w-8 p-0"
+            className="text-muted-foreground"
             title="Next question"
             aria-label="Next question"
           >
@@ -55,7 +55,7 @@ const ReflectionQuestion: React.FC<ReflectionQuestionProps> = ({
             variant="ghost"
             onClick={onRefresh}
             disabled={isLoading}
-            className="h-8 w-8 p-0"
+            className="text-muted-foreground"
             title="Generate new questions"
             aria-label="Generate new questions"
           >
@@ -67,7 +67,7 @@ const ReflectionQuestion: React.FC<ReflectionQuestionProps> = ({
             size="icon"
             variant="ghost"
             onClick={onClose}
-            className="h-8 w-8 p-0"
+            className="text-muted-foreground"
             title="Close"
             aria-label="Close reflection"
           >

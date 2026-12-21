@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { formatTimeAgo } from '../timeAgo';
+import { formatTimeAgo, formatYearsAgoToday } from '../timeAgo';
 
 describe('formatTimeAgo', () => {
   // Happy path: recent timestamps
@@ -37,4 +37,10 @@ describe('formatTimeAgo', () => {
     expect(formatTimeAgo(new Date(2026, 4, 29, 9))).toBe('2 weeks and 3 days ago');
     vi.useRealTimers();
   });
+});
+
+it('counts calendar years for an entry from this day', () => {
+  expect(formatYearsAgoToday('2025-12-20', '2026-12-20')).toBe('One year ago today');
+  expect(formatYearsAgoToday('2023-12-20', '2026-12-20')).toBe('Three years ago today');
+  expect(formatYearsAgoToday('2010-12-20', '2026-12-20')).toBe('16 years ago today');
 });

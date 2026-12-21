@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Loader2, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { generateReflectionQuestions } from '@/services/api';
@@ -9,7 +10,6 @@ import { trackEvent } from '@/lib/analytics';
 import ReflectionQuestion from './reflection/ReflectionQuestion';
 import ReflectionEditor from './reflection/ReflectionEditor';
 import ReflectionDisplay from './reflection/ReflectionDisplay';
-import ReflectionTrigger from './reflection/ReflectionTrigger';
 import { MusicTrack } from '@/types';
 
 interface ReflectionModuleProps {
@@ -157,12 +157,17 @@ const ReflectionModule: React.FC<ReflectionModuleProps> = ({
   };
 
   if (!showModule) {
-    return <ReflectionTrigger onClick={generateQuestions} isLoading={isLoading} />;
+    return (
+      <button type="button" onClick={generateQuestions} disabled={isLoading} className="quiet-action">
+        {isLoading ? <Loader2 className="h-[1.1rem] w-[1.1rem] animate-spin" /> : <Sparkles className="h-[1.1rem] w-[1.1rem]" strokeWidth={1.5} />}
+        {isLoading ? 'Thinking of a question...' : 'Reflect on this'}
+      </button>
+    );
   }
 
   return (
-    <div className="border border-border rounded-md p-4 mt-4 bg-muted/20">
-      <div className="flex flex-col space-y-4">
+    <div className="entry-actions-panel mt-4 border-t border-border pt-5">
+      <div className="flex flex-col gap-3">
         <ReflectionQuestion 
           question={currentQuestion}
           isEditing={isEditing}

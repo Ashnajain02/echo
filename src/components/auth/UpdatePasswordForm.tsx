@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useAuth } from '@/contexts/AuthContext';
-import { AlertTriangle, CheckCircle } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 
 const updatePasswordSchema = z.object({
@@ -71,12 +71,9 @@ export const UpdatePasswordForm: React.FC<UpdatePasswordFormProps> = ({
           </AlertDescription>
         </Alert>
       ) : (
-        <Alert variant="info" className="mb-4">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertDescription>
-            Enter your new password below.
-          </AlertDescription>
-        </Alert>
+        <p className="mb-6 text-center text-muted-foreground">
+          Enter your new password below.
+        </p>
       )}
       
       <Form {...form}>
@@ -86,9 +83,9 @@ export const UpdatePasswordForm: React.FC<UpdatePasswordFormProps> = ({
             name="password"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>New Password</FormLabel>
+                <FormLabel>New password</FormLabel>
                 <FormControl>
-                  <Input type="password" placeholder="New password" {...field} />
+                  <Input type="password" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -100,9 +97,9 @@ export const UpdatePasswordForm: React.FC<UpdatePasswordFormProps> = ({
             name="confirmPassword"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Confirm New Password</FormLabel>
+                <FormLabel>Confirm new password</FormLabel>
                 <FormControl>
-                  <Input type="password" placeholder="Confirm new password" {...field} />
+                  <Input type="password" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -114,7 +111,7 @@ export const UpdatePasswordForm: React.FC<UpdatePasswordFormProps> = ({
             className="w-full" 
             disabled={isLoading || updateSuccess}
           >
-            {isLoading ? "Updating..." : "Update Password"}
+            {isLoading ? "Updating..." : "Update password"}
           </Button>
           
           <Button
@@ -124,7 +121,7 @@ export const UpdatePasswordForm: React.FC<UpdatePasswordFormProps> = ({
             onClick={onBackToSignIn}
             disabled={isLoading}
           >
-            Back to Sign In
+            Back to sign in
           </Button>
         </form>
       </Form>

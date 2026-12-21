@@ -100,20 +100,20 @@ const TrackSearch: React.FC<TrackSearchProps> = ({ isOpen, onClose, onTrackSelec
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="font-display">Search for a song</DialogTitle>
+          <DialogTitle>Search for a song</DialogTitle>
         </DialogHeader>
 
         <div className="relative">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Song name or artist..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="pl-9"
+            className="pl-10"
             autoFocus
           />
           {isSearching && (
-            <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />
+            <Loader2 className="absolute right-3.5 top-3.5 h-4 w-4 animate-spin text-muted-foreground" />
           )}
         </div>
 
@@ -132,7 +132,7 @@ const TrackSearch: React.FC<TrackSearchProps> = ({ isOpen, onClose, onTrackSelec
             <button
               key={result.trackId}
               onClick={() => handleSelect(result)}
-              className="w-full flex items-center gap-3 p-2.5 rounded-md hover:bg-accent/50 transition-colors text-left"
+              className="w-full flex items-center gap-3 p-2.5 rounded-md hover:bg-accent transition-colors text-left"
             >
               {result.artworkUrl100 ? (
                 <img

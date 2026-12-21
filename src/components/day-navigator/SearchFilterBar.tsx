@@ -108,22 +108,23 @@ const SearchFilterBar: React.FC<SearchFilterBarProps> = ({ entries, onMatchedEnt
   };
 
   return (
-    <div className="bg-card/60 backdrop-blur-sm border-b border-border/50 px-6 md:px-16 py-4">
-      <div className="max-w-3xl mx-auto flex flex-wrap items-center gap-3">
+    <div className="px-6 md:px-8 pt-1 pb-3">
+      <div className="max-w-[38rem] mx-auto flex flex-wrap items-center gap-3">
         {/* Search input */}
-        <div className="relative flex-1 min-w-[180px]">
+        <div className="relative flex-1 min-w-full sm:min-w-[180px]">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search your entries..."
             value={searchQuery}
+            autoFocus
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10 bg-background/60 border-border h-11 text-sm"
+            className="pl-10"
           />
         </div>
 
         {/* Date filters inline */}
         <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-          <SelectTrigger className="w-[118px] h-11 text-sm bg-background/60 border-border">
+          <SelectTrigger className="flex-1 sm:flex-none sm:w-[7.4rem]">
             <SelectValue placeholder="Month" />
           </SelectTrigger>
           <SelectContent>
@@ -137,7 +138,7 @@ const SearchFilterBar: React.FC<SearchFilterBarProps> = ({ entries, onMatchedEnt
         </Select>
 
         <Select value={selectedDay} onValueChange={setSelectedDay}>
-          <SelectTrigger className="w-[84px] h-11 text-sm bg-background/60 border-border">
+          <SelectTrigger className="flex-1 sm:flex-none sm:w-[5.3rem]">
             <SelectValue placeholder="Day" />
           </SelectTrigger>
           <SelectContent>
@@ -151,7 +152,7 @@ const SearchFilterBar: React.FC<SearchFilterBarProps> = ({ entries, onMatchedEnt
         </Select>
 
         <Select value={selectedYear} onValueChange={setSelectedYear}>
-          <SelectTrigger className="w-[100px] h-11 text-sm bg-background/60 border-border">
+          <SelectTrigger className="flex-1 sm:flex-none sm:w-[6.3rem]">
             <SelectValue placeholder="Year" />
           </SelectTrigger>
           <SelectContent>

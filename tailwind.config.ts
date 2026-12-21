@@ -76,9 +76,13 @@ export default {
           foreground: 'hsl(var(--card-foreground))'
         },
       },
+      fontSize: {
+        // Nothing in the app is smaller than this.
+        xs: ['0.8125rem', { lineHeight: '1.15rem' }],
+      },
       borderRadius: {
         lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
+        md: 'var(--radius)',
         sm: 'calc(var(--radius) - 4px)'
       },
       keyframes: {

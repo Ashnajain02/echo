@@ -13,6 +13,7 @@ import { WeatherOverlayProvider } from './contexts/WeatherOverlayContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import PasswordRecoveryRedirect from './components/PasswordRecoveryRedirect';
 import SignInReturn from './components/SignInReturn';
+import { AppTheme } from './components/AppTheme';
 import ProtectedRoute from './components/ProtectedRoute';
 import Index from './pages/Index';
 import { useVisitLogger } from './hooks/useVisitLogger';
@@ -46,58 +47,60 @@ const App = () => (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <AuthProvider>
-          <VisitLogger>
-            <JournalProvider>
-              <DraftsProvider>
-                <NowPlayingProvider>
-                  <WeatherOverlayProvider>
-                    <Toaster />
-                    <Sonner />
-                    <BrowserRouter>
-                      <SignInReturn />
-                      <PasswordRecoveryRedirect />
-                      <ErrorBoundary scope="Routes">
-                        <Suspense fallback={<RouteFallback />}>
-                          <Routes>
-                            <Route path="/auth" element={<Auth />} />
-                            <Route path="/about" element={<About />} />
-                            <Route path="/" element={<Index />} />
-                            <Route
-                              path="/memories"
-                              element={
-                                <ProtectedRoute>
-                                  <Memories />
-                                </ProtectedRoute>
-                              }
-                            />
-                            <Route path="/archive" element={<Navigate to="/memories" replace />} />
-                            <Route path="/callback" element={<Navigate to="/" replace />} />
-                            <Route
-                              path="/habits"
-                              element={
-                                <ProtectedRoute>
-                                  <Habits />
-                                </ProtectedRoute>
-                              }
-                            />
-                            <Route
-                              path="/settings"
-                              element={
-                                <ProtectedRoute>
-                                  <Settings />
-                                </ProtectedRoute>
-                              }
-                            />
-                            <Route path="*" element={<NotFound />} />
-                          </Routes>
-                        </Suspense>
-                      </ErrorBoundary>
-                    </BrowserRouter>
-                  </WeatherOverlayProvider>
-                </NowPlayingProvider>
-              </DraftsProvider>
-            </JournalProvider>
-          </VisitLogger>
+          <BrowserRouter>
+            <AppTheme>
+              <VisitLogger>
+                <JournalProvider>
+                  <DraftsProvider>
+                    <NowPlayingProvider>
+                      <WeatherOverlayProvider>
+                        <Toaster />
+                        <Sonner />
+                        <SignInReturn />
+                        <PasswordRecoveryRedirect />
+                        <ErrorBoundary scope="Routes">
+                          <Suspense fallback={<RouteFallback />}>
+                            <Routes>
+                              <Route path="/auth" element={<Auth />} />
+                              <Route path="/about" element={<About />} />
+                              <Route path="/" element={<Index />} />
+                              <Route
+                                path="/memories"
+                                element={
+                                  <ProtectedRoute>
+                                    <Memories />
+                                  </ProtectedRoute>
+                                }
+                              />
+                              <Route path="/archive" element={<Navigate to="/memories" replace />} />
+                              <Route path="/callback" element={<Navigate to="/" replace />} />
+                              <Route
+                                path="/habits"
+                                element={
+                                  <ProtectedRoute>
+                                    <Habits />
+                                  </ProtectedRoute>
+                                }
+                              />
+                              <Route
+                                path="/settings"
+                                element={
+                                  <ProtectedRoute>
+                                    <Settings />
+                                  </ProtectedRoute>
+                                }
+                              />
+                              <Route path="*" element={<NotFound />} />
+                            </Routes>
+                          </Suspense>
+                        </ErrorBoundary>
+                      </WeatherOverlayProvider>
+                    </NowPlayingProvider>
+                  </DraftsProvider>
+                </JournalProvider>
+              </VisitLogger>
+            </AppTheme>
+          </BrowserRouter>
         </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>
