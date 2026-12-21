@@ -167,6 +167,23 @@ export const vaporSprite = (color: Rgb, stretch: number, seed: number) =>
     }),
   );
 
+/**
+ * Thin, torn cloud that tiles sideways: bright where it catches the light,
+ * shaded in its thickest parts, with open sky between.
+ */
+export const wispSprite = (lit: Rgb, shaded: Rgb, seed: number) =>
+  sprite(`wisp-${lit}-${shaded}-${seed}`, 640, 160, ctx =>
+    paintPixels(ctx, 640, 160, (x, y) => {
+      const across = x / 640;
+      const down = y / 160;
+      const shape = fractalNoise(across * 6, down * 3.4, 6, seed);
+      const strands = fractalNoise(across * 12, down * 9, 12, seed + 7);
+      const density = shape + (strands - 0.5) * 0.22;
+      const fade = Math.pow(Math.sin(Math.PI * (y + 0.5) / 160), 0.8);
+      return [mixRgb(lit, shaded, smoothstep(0.62, 0.84, density)), smoothstep(0.4, 0.74, density) * fade];
+    }),
+  );
+
 /** Uneven light around the sun. Two of these turning slowly make it shimmer. */
 export const coronaSprite = (color: Rgb) =>
   sprite(`corona-${color}`, 256, 256, ctx =>

@@ -12,6 +12,7 @@ import {
   smoothstep,
   streakSprite,
   vaporSprite,
+  wispSprite,
 } from './sprites';
 
 /**
@@ -81,12 +82,7 @@ interface SunLook {
   disc: [stop: number, color: Rgb, alpha: number][];
 }
 
-const SUN_LOOKS: Record<Exclude<TimeOfDay, 'night'>, SunLook> = {
-  sunrise: {
-    glow: [246, 190, 164],
-    corona: [248, 200, 168],
-    disc: [[0, [255, 249, 230], 0.98], [0.5, [255, 236, 206], 0.92], [0.88, [252, 214, 190], 0.72], [1, [250, 206, 184], 0]],
-  },
+const SUN_LOOKS: Record<'day' | 'sunset', SunLook> = {
   day: {
     glow: [250, 208, 122],
     corona: [250, 206, 116],
@@ -240,7 +236,8 @@ interface VaporBand {
   alpha: number;
 }
 
-function drawVapor({ ctx, w, h, t, span }: Frame, color: Rgb, stretch: number, bands: VaporBand[]) {
+/** Bands of a sprite that tiles sideways. `spriteFor` picks each band's texture from three. */
+function drawBands({ ctx, w, h, t, span }: Frame, spriteFor: (seed: number) => HTMLCanvasElement, bands: VaporBand[]) {
   bands.forEach((band, i) => {
     const height = band.height * h;
     // Width follows the screen's overall size so the billows keep their
@@ -250,10 +247,41 @@ function drawVapor({ ctx, w, h, t, span }: Frame, color: Rgb, stretch: number, b
     const offset = Math.round(wrap(t * band.speed + i * width * 0.37, width));
     ctx.globalAlpha = band.alpha * (0.9 + 0.1 * Math.sin(t / 9 + i * 2));
     for (let x = offset - width; x < w; x += width) {
-      ctx.drawImage(vaporSprite(color, stretch, i % 3), x, band.y * h - height / 2, width, height);
+      ctx.drawImage(spriteFor(i % 3), x, band.y * h - height / 2, width, height);
     }
   });
   ctx.globalAlpha = 1;
+}
+
+const drawVapor = (frame: Frame, color: Rgb, stretch: number, bands: VaporBand[]) =>
+  drawBands(frame, seed => vaporSprite(color, stretch, seed), bands);
+
+// --- Sunrise ---
+
+/** Top to bottom: clear blue, lilac, then pink over a last band of dusk. */
+const SUNRISE_SKY: [stop: number, color: Rgb][] = [
+  [0, [180, 208, 234]],
+  [0.35, [200, 214, 238]],
+  [0.62, [226, 219, 237]],
+  [0.85, [243, 217, 228]],
+  [1, [220, 219, 238]],
+];
+const SUNRISE_CLOUD_LIT: Rgb = [255, 210, 202];
+const SUNRISE_CLOUD_SHADED: Rgb = [236, 200, 218];
+
+/** Blue sky with pink cloud torn across it. The sun isn't up yet. */
+function drawSunriseSky(frame: Frame) {
+  const { ctx, w, h } = frame;
+  const gradient = ctx.createLinearGradient(0, 0, 0, h);
+  for (const [stop, color] of SUNRISE_SKY) gradient.addColorStop(stop, rgba(color, 0.92));
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, w, h);
+
+  drawBands(frame, seed => wispSprite(SUNRISE_CLOUD_LIT, SUNRISE_CLOUD_SHADED, seed), [
+    { y: 0.12, height: 0.42, speed: 4, alpha: 0.75 },
+    { y: 0.42, height: 0.5, speed: 6, alpha: 0.95 },
+    { y: 0.8, height: 0.34, speed: 5, alpha: 0.95 },
+  ]);
 }
 
 // --- Rain and snow ---
@@ -351,7 +379,6 @@ function withStrength(fall: Fall, intensity: Intensity): Fall {
   return { ...fall, count: fall.count * amount, length: scaled(fall.length), speed: scaled(fall.speed) };
 }
 
-const SUNRISE_SKY: Rgb = [222, 176, 186];
 const SUNSET_SKY: Rgb = [232, 172, 146];
 
 const clear: SceneBuilder = ({ timeOfDay: time, moonDay }) => frame => {
@@ -371,13 +398,7 @@ const clear: SceneBuilder = ({ timeOfDay: time, moonDay }) => frame => {
       { y: 0.84, height: 0.36, speed: -4, alpha: 0.6 },
     ]);
   } else if (time === 'sunrise') {
-    // Rose high up, gold low down, and the sun just clear of the morning mist.
-    drawWash(frame, SUNRISE_SKY, 0.24, 0.04);
-    drawSun(frame, { x: w / 2, y: h * 0.68, radius: sunRadius(frame), look: SUN_LOOKS.sunrise });
-    drawVapor(frame, [252, 236, 226], 2, [
-      { y: 0.8, height: 0.26, speed: 4, alpha: 0.85 },
-      { y: 0.96, height: 0.4, speed: -3, alpha: 0.95 },
-    ]);
+    drawSunriseSky(frame);
   } else {
     drawSun(frame, { x: w / 2, y: h * 0.44, radius: sunRadius(frame), look: SUN_LOOKS.day });
   }
@@ -390,9 +411,10 @@ const partlyCloudy: SceneBuilder = ({ timeOfDay: time, moonDay }) => frame => {
     const moon = { x: w * 0.7, y: h * 0.24, radius: span * 0.12, day: moonDay ?? 0 };
     drawStars(frame, 70, moon);
     drawMoon(frame, moon);
+  } else if (time === 'sunrise') {
+    drawSunriseSky(frame);
   } else {
     if (time === 'sunset') drawWash(frame, SUNSET_SKY, 0.02, 0.18);
-    else if (time === 'sunrise') drawWash(frame, SUNRISE_SKY, 0.2, 0.04);
     else drawWash(frame, [150, 182, 214], 0.2, 0.04);
     drawSun(frame, { x: w * 0.64, y: h * 0.3, radius: sunRadius(frame) * 0.85, look: SUN_LOOKS[time] });
   }
