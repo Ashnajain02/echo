@@ -86,6 +86,13 @@ export const getLocationNameFromCoordinates = async (lat: number, lon: number): 
 };
 
 /**
+ * Rounded to the minute: precise sun times would give away where someone was
+ * more closely than the city name saved beside them.
+ */
+const toIsoMinute = (unixSeconds: number | undefined): string | undefined =>
+  unixSeconds === undefined ? undefined : new Date(Math.round(unixSeconds / 60) * 60_000).toISOString();
+
+/**
  * Fetch weather data for the given coordinates
  * Fetches weather and location name in parallel for better performance
  */
@@ -93,7 +100,8 @@ export const getWeatherForLocation = async (lat: number, lon: number): Promise<W
   // Fetch weather and location name in parallel
   const [weatherResult, locationName] = await Promise.all([
     fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&temperature_unit=celsius`
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&temperature_unit=celsius` +
+      '&daily=sunrise,sunset&forecast_days=1&timezone=auto&timeformat=unixtime'
     ).then(async (res) => {
       if (!res.ok) throw new Error("Couldn't get the weather. Please try again.");
       return res.json();
@@ -111,7 +119,9 @@ export const getWeatherForLocation = async (lat: number, lon: number): Promise<W
     temperature: weatherResult.current.temperature_2m,
     description,
     icon,
-    location: locationName || ''
+    location: locationName || '',
+    sunrise: toIsoMinute(weatherResult.daily?.sunrise?.[0]),
+    sunset: toIsoMinute(weatherResult.daily?.sunset?.[0]),
   };
 };
 
@@ -119,32 +129,32 @@ export const getWeatherForLocation = async (lat: number, lon: number): Promise<W
  * Maps Open-Meteo weather codes to descriptions and icons.
  * https://open-meteo.com/en/docs
  */
-const WEATHER_CODE_MAP: Record<number, { description: string; icon: string }> = {
+export const WEATHER_CODE_MAP: Record<number, { description: string; icon: string }> = {
   0:  { description: 'Clear sky',              icon: 'cloud-sun' },
   1:  { description: 'Mainly clear',           icon: 'cloud-sun' },
   2:  { description: 'Partly cloudy',          icon: 'cloud' },
   3:  { description: 'Overcast',               icon: 'cloud' },
   45: { description: 'Fog',                    icon: 'cloud' },
   48: { description: 'Fog',                    icon: 'cloud' },
-  51: { description: 'Drizzle',                icon: 'droplet' },
+  51: { description: 'Light drizzle',          icon: 'droplet' },
   53: { description: 'Drizzle',                icon: 'droplet' },
-  55: { description: 'Drizzle',                icon: 'droplet' },
-  56: { description: 'Freezing Drizzle',       icon: 'thermometer-snowflake' },
-  57: { description: 'Freezing Drizzle',       icon: 'thermometer-snowflake' },
-  61: { description: 'Rain',                   icon: 'cloud-rain' },
+  55: { description: 'Heavy drizzle',          icon: 'droplet' },
+  56: { description: 'Light freezing drizzle', icon: 'thermometer-snowflake' },
+  57: { description: 'Heavy freezing drizzle', icon: 'thermometer-snowflake' },
+  61: { description: 'Light rain',             icon: 'cloud-rain' },
   63: { description: 'Rain',                   icon: 'cloud-rain' },
-  65: { description: 'Rain',                   icon: 'cloud-rain' },
-  66: { description: 'Freezing Rain',          icon: 'cloud-rain' },
-  67: { description: 'Freezing Rain',          icon: 'cloud-rain' },
-  71: { description: 'Snow',                   icon: 'thermometer-snowflake' },
+  65: { description: 'Heavy rain',             icon: 'cloud-rain' },
+  66: { description: 'Light freezing rain',    icon: 'cloud-rain' },
+  67: { description: 'Heavy freezing rain',    icon: 'cloud-rain' },
+  71: { description: 'Light snow',             icon: 'thermometer-snowflake' },
   73: { description: 'Snow',                   icon: 'thermometer-snowflake' },
-  75: { description: 'Snow',                   icon: 'thermometer-snowflake' },
+  75: { description: 'Heavy snow',             icon: 'thermometer-snowflake' },
   77: { description: 'Snow grains',            icon: 'thermometer-snowflake' },
-  80: { description: 'Rain showers',           icon: 'cloud-rain' },
+  80: { description: 'Light rain showers',     icon: 'cloud-rain' },
   81: { description: 'Rain showers',           icon: 'cloud-rain' },
-  82: { description: 'Rain showers',           icon: 'cloud-rain' },
-  85: { description: 'Snow showers',           icon: 'thermometer-snowflake' },
-  86: { description: 'Snow showers',           icon: 'thermometer-snowflake' },
+  82: { description: 'Heavy rain showers',     icon: 'cloud-rain' },
+  85: { description: 'Light snow showers',     icon: 'thermometer-snowflake' },
+  86: { description: 'Heavy snow showers',     icon: 'thermometer-snowflake' },
   95: { description: 'Thunderstorm',           icon: 'cloud-lightning' },
   96: { description: 'Thunderstorm with hail', icon: 'cloud-lightning' },
   99: { description: 'Thunderstorm with hail', icon: 'cloud-lightning' },

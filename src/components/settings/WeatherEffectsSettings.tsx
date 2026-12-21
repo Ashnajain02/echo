@@ -19,7 +19,7 @@ export const WeatherEffectsSettings: React.FC = () => {
       <CardHeader>
         <CardTitle>Weather Effects</CardTitle>
         <CardDescription>
-          Control the animated weather (rain, snow, sun, stars) shown behind your entries
+          Control the animated weather (rain, snow, clouds, sun, stars) shown behind your entries
         </CardDescription>
       </CardHeader>
       <CardContent>
