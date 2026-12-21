@@ -1,3 +1,3 @@
 export { default as WeatherOverlay } from './WeatherOverlay';
-export { deriveWeatherCategory, deriveTimeOfDay } from './types';
-export type { WeatherCategory, TimeOfDay, WeatherOverlayState } from './types';
+export { deriveWeatherScene, weatherSceneKey } from './types';
+export type { WeatherScene } from './types';

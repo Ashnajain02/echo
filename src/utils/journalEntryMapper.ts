@@ -44,6 +44,8 @@ function mapWeather(row: JournalEntryRow): WeatherData | undefined {
     description: row.weather_description ?? '',
     icon: row.weather_icon ?? '',
     location: row.weather_location ?? '',
+    sunrise: row.weather_sunrise ?? undefined,
+    sunset: row.weather_sunset ?? undefined,
   };
 }
 
@@ -91,6 +93,8 @@ export function buildDbPayload(entry: JournalEntry, encryptedContent: string) {
     weather_description: entry.weather?.description ?? null,
     weather_icon: entry.weather?.icon ?? null,
     weather_location: entry.weather?.location ?? null,
+    weather_sunrise: entry.weather?.sunrise ?? null,
+    weather_sunset: entry.weather?.sunset ?? null,
   };
 }
 
