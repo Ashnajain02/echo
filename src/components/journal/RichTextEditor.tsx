@@ -15,8 +15,9 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { logger } from '@/lib/logger';
 import { getImagePath, isImageLinkExpired, signImagePath, uploadJournalImage, MAX_IMAGE_BYTES } from '@/utils/journalImages';
+import { FutureLetterNode } from '@/features/letters/letterNode';
+import { useFeature } from '@/lib/features';
 import { ENTRY_PROSE_CLASS } from './InteractiveContent';
-import { FutureLetterNode } from './futureLetterNode';
 import { insertBlock } from './insertBlock';
 
 interface RichTextEditorProps {
@@ -71,6 +72,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   const userId = authState.user?.id;
   const [isUploading, setIsUploading] = useState(false);
   useEffect(() => onUploadingChange?.(isUploading), [isUploading, onUploadingChange]);
+  const { hasAccess: canWriteLetters, explainLock } = useFeature('letters');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const editor = useEditor({
@@ -206,12 +208,13 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
 
   const handleInsertFutureLetter = useCallback(() => {
     if (!editor) return;
-    // Drops a live, empty composer node right at the cursor — see
-    // FutureLetterNodeView for the inline write/seal UI. Nothing is sent
-    // until the user fills it in and hits "Seal it" there.
-    // No .focus(): the composer focuses itself, and the editor would take it back.
+    if (!canWriteLetters) {
+      explainLock();
+      return;
+    }
+    // No .focus(): the letter focuses itself, and the editor would take it back.
     insertBlock(editor, 'futureLetter');
-  }, [editor]);
+  }, [editor, canWriteLetters, explainLock]);
 
   if (!editor) {
     return null;
@@ -279,7 +282,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
         {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
       </ToolbarButton>
       <ToolbarButton
-        label="Tell your future self something"
+        label="Write to your future self"
         onClick={handleInsertFutureLetter}
         disabled={disabled}
       >

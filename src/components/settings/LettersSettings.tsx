@@ -1,8 +1,8 @@
 import React from 'react';
-import FutureLetterCard from '@/components/journal/future-letters/FutureLetterCard';
-import { useReplyDrafts } from '@/components/journal/future-letters/useReplyDrafts';
+import LetterCard from '@/features/letters/LetterCard';
+import { useReplyDrafts } from '@/features/letters/useReplyDrafts';
 import { SettingsGroup } from './SettingsList';
-import { useLettersWithoutEntry } from '@/hooks/useFutureLetters';
+import { useLettersWithoutEntry } from '@/features/letters/useLetters';
 
 /** Letters you've read whose entry was deleted. Shown only if there are any. */
 export const LettersSettings: React.FC = () => {
@@ -13,7 +13,7 @@ export const LettersSettings: React.FC = () => {
   return (
     <SettingsGroup title="Letters from deleted entries">
       {letters.map((letter) => (
-        <FutureLetterCard
+        <LetterCard
           key={letter.id}
           letter={letter}
           onOpen={openLetter}

@@ -1,7 +1,7 @@
-import React, { lazy, Suspense, useEffect } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo } from 'react';
 import { Loader2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
-import type { JournalEntry } from '@/types';
+import type { FutureLetter, JournalEntry } from '@/types';
 import CommentSection from './CommentSection';
 import TrackClipPlayer from '@/components/music/TrackClipPlayer';
 import EntryPageLayout from '@/components/shared/EntryPageLayout';
@@ -9,10 +9,11 @@ import InteractiveContent from './InteractiveContent';
 import ReflectionModule from './ReflectionModule';
 import EntryActions from './EntryActions';
 import { useEntryState } from './useEntryState';
-import { useEntryFutureLetters } from '@/hooks/useFutureLetters';
-import FutureLetterCard from './future-letters/FutureLetterCard';
-import { useReplyDrafts } from './future-letters/useReplyDrafts';
-import { useFutureLetterPortalTargets } from './future-letters/useFutureLetterPortalTargets';
+import { useEntryLetters } from '@/features/letters/useLetters';
+import LetterCard from '@/features/letters/LetterCard';
+import { sceneOf } from '@/features/letters/letterScene';
+import { useReplyDrafts } from '@/features/letters/useReplyDrafts';
+import { useLetterPortals } from '@/features/letters/useLetterPortals';
 
 // Lazy: this component is reachable from LandingPage (via LandingEntry),
 // which every logged-out visitor sees, and `isPreview` there means the edit
@@ -56,10 +57,28 @@ const JournalEntryFullView: React.FC<JournalEntryFullViewProps> = ({
   initialWeatherEnabled,
 }) => {
   const state = useEntryState({ entry, isPreview, initialWeatherEnabled });
-  const { letters: futureLetters, openLetter, saveReply } = useEntryFutureLetters(isPreview ? undefined : entry.id);
-  const letterPortals = useFutureLetterPortalTargets(state.contentRef, state.localContent, futureLetters);
+  const { letters, openLetter, saveReply } = useEntryLetters(isPreview ? undefined : entry.id);
+  const letterPortals = useLetterPortals(state.contentRef, state.localContent, letters);
 
+  const letterScene = useMemo(() => sceneOf(entry), [entry]);
   const { replyDrafts, onReplyDraftChange } = useReplyDrafts();
+
+  // An envelope can be deleted from the text after its letter was sent. Once
+  // that letter has been read, this is the only place left to find it.
+  const lettersWithoutEnvelope = letters.filter(({ id, openedAt }) =>
+    openedAt !== undefined && !state.localContent.includes(`data-letter-id="${id}"`));
+
+  const renderLetter = (letter: FutureLetter) => (
+    <LetterCard
+      key={letter.id}
+      letter={letter}
+      scene={letterScene}
+      onOpen={openLetter}
+      onSaveReply={saveReply}
+      replyDraft={replyDrafts[letter.id]}
+      onReplyDraftChange={onReplyDraftChange}
+    />
+  );
 
   // Blurred text can't be read, so its checkboxes shouldn't work either.
   const { contentRef, shouldBlurContent, isEditing } = state;
@@ -136,22 +155,9 @@ const JournalEntryFullView: React.FC<JournalEntryFullViewProps> = ({
             onContentChange={state.handleContentChange}
             disabled={isPreview}
           />
-          {/* Once a sealed letter is due, its live card portals directly into
-              the chip's own position in the text above — same box for its
-              whole lifecycle, not a second one down here. */}
-          {letterPortals.map(({ letter, mountEl }) =>
-            createPortal(
-              <FutureLetterCard
-                letter={letter}
-                onOpen={openLetter}
-                onSaveReply={saveReply}
-                replyDraft={replyDrafts[letter.id]}
-                onReplyDraftChange={onReplyDraftChange}
-              />,
-              mountEl,
-              letter.id,
-            )
-          )}
+          {/* Each letter takes the place of its envelope in the text above. */}
+          {letterPortals.map(({ letter, mountEl }) => createPortal(renderLetter(letter), mountEl, letter.id))}
+          {lettersWithoutEnvelope.map(renderLetter)}
         </div>
         {state.shouldBlurContent && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">

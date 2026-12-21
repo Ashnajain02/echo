@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useReducer } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useJournal } from '@/contexts/JournalContext';
@@ -8,10 +8,12 @@ import {
   fetchDueLetters,
   fetchLettersWithoutEntry,
   markLetterOpened,
+  hasUnsealedLetter,
   processPendingFutureLetters,
   saveLetterReply,
-} from '@/utils/futureLetters';
+} from './letters';
 import { logger } from '@/lib/logger';
+import { scrollBehavior } from '@/lib/motion';
 import { trackEvent } from '@/lib/analytics';
 import type { FutureLetter, JournalEntry } from '@/types';
 
@@ -85,9 +87,10 @@ function useLetterMutations(userId: string | undefined) {
       try {
         await markLetterOpened(letter.id, userId);
       } catch (error) {
-        logger.error('useFutureLetters', 'failed to open letter:', error);
+        logger.error('useLetters', 'failed to open letter:', error);
         rollback();
-        toast.error("Couldn't open that letter. Please try again.");
+        // The letter is already on screen, so only say what didn't get saved.
+        toast.error("Couldn't save that you opened this letter. It may show up as new again.");
       }
     },
     [queryClient, userId],
@@ -104,7 +107,7 @@ function useLetterMutations(userId: string | undefined) {
       try {
         await saveLetterReply(letter.id, reply, userId);
       } catch (error) {
-        logger.error('useFutureLetters', 'failed to save letter reply:', error);
+        logger.error('useLetters', 'failed to save letter reply:', error);
         rollback();
         // Rethrow so the card can keep the draft on screen instead of
         // clearing a reply that was never stored.
@@ -119,7 +122,7 @@ function useLetterMutations(userId: string | undefined) {
 
 /**
  * Letters that have arrived (delivery date passed) and haven't been opened
- * yet — drives the "A letter arrived:" banner at the top of the main feed.
+ * yet, for the top of the main feed.
  *
  * Deliberately just a filtered, indexed query (`deliver_at <= now()`), not a
  * background job or a live subscription: "delivered" here means "shows up
@@ -128,19 +131,27 @@ function useLetterMutations(userId: string | undefined) {
  * anything custom). That's the whole mechanism, and it costs the same
  * whether it's 1 user or 100,000 — no polling, no websocket, no scheduler.
  */
-export function useFutureLetterArrivals() {
+export function useArrivedLetters() {
   const { authState } = useAuth();
   const userId = authState.user?.id;
   const { openLetter, saveReply } = useLetterMutations(userId);
 
-  const { data: dueLetters = [], isLoading } = useQuery<FutureLetter[]>({
+  const { data: dueLetters = NO_LETTERS } = useQuery<FutureLetter[]>({
     queryKey: dueKey(userId),
     queryFn: () => fetchDueLetters(userId as string),
     enabled: !!userId,
     staleTime: ARRIVALS_STALE_TIME,
   });
 
-  return { dueLetters, isLoading, openLetter, saveReply };
+  // Kept up to date by replies from anywhere, unlike a letter that has left the due list.
+  const { data: attachedLetters = NO_LETTERS } = useQuery<FutureLetter[]>({
+    queryKey: attachedKey(userId),
+    queryFn: () => fetchAttachedLetters(userId as string),
+    enabled: !!userId,
+    staleTime: LETTERS_STALE_TIME,
+  });
+
+  return { dueLetters, attachedLetters, openLetter, saveReply };
 }
 
 /**
@@ -150,7 +161,7 @@ export function useFutureLetterArrivals() {
  * Every entry in the feed calls this, so they share one query for all the
  * user's letters and each picks out its own, instead of one request per entry.
  */
-export function useEntryFutureLetters(entryId: string | undefined) {
+export function useEntryLetters(entryId: string | undefined) {
   const { authState } = useAuth();
   const userId = authState.user?.id;
   const { openLetter, saveReply } = useLetterMutations(userId);
@@ -169,6 +180,35 @@ export function useEntryFutureLetters(entryId: string | undefined) {
   });
 
   return { letters, openLetter, saveReply };
+}
+
+/** One letter from an entry, or undefined until it's loaded. */
+export function useLetter(letterId: string | null): FutureLetter | undefined {
+  const userId = useAuth().authState.user?.id;
+  const { data } = useQuery({
+    queryKey: attachedKey(userId),
+    queryFn: () => fetchAttachedLetters(userId as string),
+    select: (letters: FutureLetter[]) => letters.find((letter) => letter.id === letterId),
+    enabled: !!userId && !!letterId,
+    staleTime: LETTERS_STALE_TIME,
+  });
+  return data;
+}
+
+/** setTimeout fires at once past ~24.8 days, and nobody keeps a page open that long. */
+const ARRIVAL_TIMER_LIMIT_MS = 24 * 60 * 60 * 1000;
+
+/** Whether a letter's delivery time has passed. Changes by itself if that happens on screen. */
+export function useHasArrived(deliverAt: string): boolean {
+  const [, checkAgain] = useReducer((count: number) => count + 1, 0);
+  const arrivesAt = Date.parse(deliverAt);
+  useEffect(() => {
+    const wait = arrivesAt - Date.now();
+    if (!(wait > 0 && wait < ARRIVAL_TIMER_LIMIT_MS)) return;
+    const timer = window.setTimeout(checkAgain, wait + 50);
+    return () => window.clearTimeout(timer);
+  }, [arrivesAt]);
+  return arrivesAt <= Date.now();
 }
 
 /** Opened letters whose entry was deleted, so there's no entry left to show them in. */
@@ -193,6 +233,17 @@ export function useLettersWithoutEntry() {
 }
 
 /**
+ * True if a letter in the entry still needs a delivery date, after pointing the
+ * writer to it. Saving the entry anyway would hide the letter without sending it.
+ */
+export function askToSealLetters(content: string): boolean {
+  if (!hasUnsealedLetter(content)) return false;
+  toast.info('Choose when your letter should arrive.');
+  document.querySelector('[data-unsealed-letter]')?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+  return true;
+}
+
+/**
  * Sends the sealed letters in an entry that has just been saved, then marks
  * them as sent in the entry's text. Never throws: the entry itself is already
  * safe, and anything left unsent is picked up the next time it's saved.
@@ -203,22 +254,20 @@ export function useSendPendingLetters() {
 
   return useCallback(async (entry: JournalEntry, userId: string): Promise<void> => {
     try {
-      const { content, created, failed, unsealed } =
+      const { content, created, failed } =
         await processPendingFutureLetters(entry.content, entry.id, userId);
 
       if (failed > 0) {
         toast.error("Your entry was saved, but a letter to your future self wasn't sent. Edit and save the entry to try again.");
       }
-      if (unsealed > 0) {
-        toast.info("You have a letter that isn't sealed yet, so it won't be sent. Edit the entry to finish it.");
-      }
       if (created.length > 0) {
         created.forEach(() => trackEvent('future_letter_created'));
         void queryClient.invalidateQueries({ queryKey: attachedKey(userId) });
+        void queryClient.invalidateQueries({ queryKey: dueKey(userId) });
         await updateEntry({ ...entry, content }, entry);
       }
     } catch (error) {
-      logger.error('useFutureLetters', 'failed to send letters:', error);
+      logger.error('useLetters', 'failed to send letters:', error);
     }
   }, [queryClient, updateEntry]);
 }

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import type { JournalEntry, JournalComment, Mood, MusicTrack, WeatherData } from '@/types';
 import { useAuth } from './AuthContext';
+import { clearReplyDrafts } from '@/features/letters/useReplyDrafts';
 import { useSerialQueue } from '@/hooks/useSerialQueue';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -185,6 +186,7 @@ export const JournalProvider = ({ children }: JournalProviderProps) => {
   useEffect(() => () => {
     unsavedEditsRef.current.clear();
     ownWritesRef.current.clear();
+    clearReplyDrafts();
   }, [userId]);
 
   const isLoading = !!userId && load.userId !== userId;

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { control, db, resetFake } from '@/test/fakeSupabase';
 import { decryptText } from '@/utils/encryption';
-import { defaultDeliveryDate, processPendingFutureLetters, saveLetterReply } from '@/utils/futureLetters';
+import { deliveryDate } from '../delivery';
+import { hasUnsealedLetter, hasWords, processPendingFutureLetters, saveLetterReply, withoutSalutation } from '../letters';
 
 vi.mock('@/integrations/supabase/client', () => import('@/test/fakeSupabase'));
 vi.mock('@/lib/analytics', () => ({ reportError: vi.fn(), trackEvent: vi.fn() }));
@@ -49,7 +50,7 @@ describe('processPendingFutureLetters', () => {
 
   it('keeps unsealed and failed letters in the entry', async () => {
     const draft = chip('data-sealed="false" data-message="not yet"');
-    expect(await processPendingFutureLetters(draft, 'e1', 'u1')).toMatchObject({ content: draft, unsealed: 1, created: [] });
+    expect(await processPendingFutureLetters(draft, 'e1', 'u1')).toMatchObject({ content: draft, created: [], failed: 0 });
 
     control.failWrites = true;
     const sealed = chip(`data-sealed="true" data-letter-id="${ID}" data-message="hello"`);
@@ -65,7 +66,51 @@ it('never replaces a reply saved somewhere else', async () => {
   expect(await decryptText(db.future_letters[0].reply_encrypted as string, 'u1')).toBe('first');
 });
 
-it('delivers at the end of a shorter month', () => {
+it('sends a letter for the date that was picked', async () => {
   vi.stubEnv('DEV', false);
-  expect(new Date(defaultDeliveryDate(new Date(2026, 7, 31, 12))).getMonth()).toBe(1);
+  const letter = (delay: string) => chip(`data-sealed="true" data-message="hello" ${delay}`);
+  const { created } = await processPendingFutureLetters(letter('data-deliver-in="1y"') + letter(''), 'e1', 'u1');
+  // Letters sealed before there was a choice arrive in 6 months.
+  expect(created.map((l) => l.deliverAt)).toEqual([deliveryDate('1y'), deliveryDate('6m')]);
+});
+
+it('notices a letter that has words but no delivery date', () => {
+  expect(hasUnsealedLetter(chip('data-sealed="false" data-message="not yet"'))).toBe(true);
+  expect(hasUnsealedLetter(chip('data-sealed="false"'))).toBe(false);
+  expect(hasUnsealedLetter(chip('data-sealed="true" data-message="hello"'))).toBe(false);
+});
+
+describe('a letter that was sent before its entry could be saved', () => {
+  const sealed = (message: string) => chip(`data-sealed="true" data-letter-id="${ID}" data-message="${message}"`);
+  const messages = () => Promise.all(db.future_letters.map((l) => decryptText(l.message_encrypted as string, 'u1')));
+
+  it('takes an edit instead of being sent twice', async () => {
+    await processPendingFutureLetters(sealed('hello'), 'e1', 'u1');
+    await processPendingFutureLetters(sealed('hello again'), 'e1', 'u1');
+    expect(await messages()).toEqual(['hello again']);
+  });
+
+  it('sends an edit as a new letter once the first has been read', async () => {
+    await processPendingFutureLetters(sealed('hello'), 'e1', 'u1');
+    db.future_letters[0].opened_at = new Date().toISOString();
+    await processPendingFutureLetters(sealed('hello again'), 'e1', 'u1');
+    await processPendingFutureLetters(sealed('hello again'), 'e1', 'u1');
+    expect(await messages()).toEqual(['hello', 'hello again']);
+  });
+});
+
+it.each([
+  ['Dear future me, hi', 'hi'],
+  ['dear future me\n\nhi', 'hi'],
+  ['Dear future me I hope so', 'I hope so'],
+  ['Dear future me and my sister, hi', 'Dear future me and my sister, hi'],
+  ["Dear future me's cat", "Dear future me's cat"],
+  ['Dear future mechanic', 'Dear future mechanic'],
+])('leaves out only the greeting of "%s"', (message, shown) => {
+  expect(withoutSalutation(message)).toBe(shown);
+});
+
+it('needs more than a greeting', () => {
+  expect(hasWords('Dear future me,\n')).toBe(false);
+  expect(hasWords('Dear future me, hi')).toBe(true);
 });

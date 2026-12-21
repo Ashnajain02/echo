@@ -3,12 +3,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X } from 'lucide-react';
 import Layout from '@/components/Layout';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { useJournal } from '@/contexts/JournalContext';
 import { JournalEntry } from '@/types';
 import ScrollEntry from '@/components/shared/ScrollEntry';
 import EntriesLoadError from '@/components/shared/EntriesLoadError';
 import { CenteredMessage } from '@/components/shared/CenteredMessage';
-import FutureLetterArrivalBanner from '@/components/journal/future-letters/FutureLetterArrivalBanner';
+import ArrivedLetters from '@/features/letters/ArrivedLetters';
 import SearchFilterBar from './SearchFilterBar';
 
 interface DayNavigatorProps {
@@ -69,12 +70,11 @@ const DayNavigator: React.FC<DayNavigatorProps> = ({ header }) => {
       }
     >
       <div className="page">
-        {!isSearching && (
-          <>
-            {header}
-            <FutureLetterArrivalBanner />
-          </>
-        )}
+        {/* Hidden, not removed, so a letter that's being read is still open after a search. */}
+        <div className={cn('mb-9 md:mb-14 empty:hidden', isSearching && 'hidden')}>
+          <ArrivedLetters />
+          {header}
+        </div>
         {displayEntries.map((entry) => (
           <ScrollEntry key={entry.id} entry={entry} />
         ))}

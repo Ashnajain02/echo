@@ -4,7 +4,7 @@ import JournalEditorContainer from './journal/JournalEditorContainer';
 import { useDrafts } from '@/contexts/DraftsContext';
 import { useJournal } from '@/contexts/JournalContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { useSendPendingLetters } from '@/hooks/useFutureLetters';
+import { useSendPendingLetters } from '@/features/letters/useLetters';
 
 interface JournalEditorProps {
   initialDraft?: JournalEntry;
