@@ -1,4 +1,5 @@
 import posthog from 'posthog-js';
+import { hasAuthTokens, scrubUrls } from './scrubUrls';
 
 /**
  * Product analytics (PostHog). Deliberately conservative given Echo's core
@@ -6,13 +7,13 @@ import posthog from 'posthog-js';
  *
  *   - Session recording is explicitly disabled, full stop. Not left to the
  *     PostHog project's dashboard toggle.
- *   - Autocapture's element_allowlist only considers real interactive
- *     controls (buttons, links, inputs, selects). The rich-text journal
- *     editor and rendered entry content are contenteditable/plain divs, so
- *     they're structurally invisible to autocapture regardless of what's
- *     on screen.
- *   - Controls that show the user's own words (habit names, for example) carry
- *     the `ph-no-capture` class, which keeps them out of autocapture.
+ *   - Autocapture records that a control was clicked, never what it says.
+ *     Button labels can hold the user's own words (a draft's first line, a
+ *     song title, a habit name), so all text and attributes are masked.
+ *   - Sign-in links put session tokens in the address. Nothing starts until
+ *     Supabase has removed them, and `before_send` strips them as a backstop.
+ *   - Feature flags are off: their requests carry saved addresses and don't
+ *     go through `before_send`.
  *   - No PII beyond the Supabase user id is ever sent as an identify trait.
  *
  * No-ops entirely if VITE_POSTHOG_KEY isn't set (e.g. local dev before
@@ -23,9 +24,34 @@ const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
 const POSTHOG_HOST = (import.meta.env.VITE_POSTHOG_HOST as string | undefined) || 'https://us.i.posthog.com';
 
 let initialized = false;
+/** Calls made while waiting for a sign-in link to be processed. */
+let waiting: (() => void)[] | null = null;
+
+function whenReady(action: () => void): void {
+  if (initialized) action();
+  else waiting?.push(action);
+}
 
 export function initAnalytics(): void {
-  if (initialized || !POSTHOG_KEY) return;
+  if (initialized || waiting || !POSTHOG_KEY) return;
+
+  // PostHog remembers the first address it sees, so it mustn't see this one.
+  // If the link never gets processed, analytics stays off for this page load.
+  if (hasAuthTokens(window.location.href)) {
+    waiting = [];
+    const startOnceClean = () => {
+      if (hasAuthTokens(window.location.href)) return;
+      window.removeEventListener('hashchange', startOnceClean);
+      start();
+    };
+    window.addEventListener('hashchange', startOnceClean);
+    return;
+  }
+  start();
+}
+
+function start(): void {
+  if (!POSTHOG_KEY) return;
 
   posthog.init(POSTHOG_KEY, {
     api_host: POSTHOG_HOST,
@@ -36,27 +62,30 @@ export function initAnalytics(): void {
     autocapture: {
       element_allowlist: ['a', 'button', 'input', 'select', 'textarea', 'label'],
     },
+    mask_all_text: true,
+    mask_all_element_attributes: true,
+    advanced_disable_flags: true,
+    before_send: (event) => event && scrubUrls(event),
   });
 
   initialized = true;
+  waiting?.forEach((action) => action());
+  waiting = null;
 }
 
 /** Ties subsequent events to the Supabase user id. Call on sign-in. */
 export function identifyUser(userId: string): void {
-  if (!initialized) return;
-  posthog.identify(userId);
+  whenReady(() => posthog.identify(userId));
 }
 
 /** Clears the identified user. Call on sign-out. */
 export function resetAnalyticsIdentity(): void {
-  if (!initialized) return;
-  posthog.reset();
+  whenReady(() => posthog.reset());
 }
 
 /** Fires a custom product event. Never pass anything the user wrote. */
 export function trackEvent(name: string, properties?: Record<string, unknown>): void {
-  if (!initialized) return;
-  posthog.capture(name, properties);
+  whenReady(() => posthog.capture(name, properties));
 }
 
 /**
@@ -78,7 +107,7 @@ const ERROR_REPORT_THROTTLE_MS = 10_000;
 const recentErrorReports = new Map<string, number>();
 
 export function reportError(scope: string, message: string, error?: unknown): void {
-  if (!initialized) return;
+  if (!initialized && !waiting) return;
 
   const key = `${scope}:${message}`;
   const now = Date.now();
@@ -98,12 +127,13 @@ export function reportError(scope: string, message: string, error?: unknown): vo
     ? String((error as { code: unknown }).code)
     : undefined;
 
-  posthog.capture('app_error', {
+  const properties = {
     scope,
     message,
     error_message: errorMessage,
     error_name: error instanceof Error ? error.name : undefined,
     error_code: errorCode,
     path: typeof window !== 'undefined' ? window.location.pathname : undefined,
-  });
+  };
+  whenReady(() => posthog.capture('app_error', properties));
 }
