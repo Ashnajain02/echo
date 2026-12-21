@@ -13,6 +13,9 @@ export interface WeatherData {
   description: string;
   icon: string;
   location: string;
+  /** ISO 8601. Missing on entries saved before these were recorded. */
+  sunrise?: string;
+  sunset?: string;
 }
 
 export interface MusicTrack {

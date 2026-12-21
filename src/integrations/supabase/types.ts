@@ -191,6 +191,8 @@ export type Database = {
           weather_description: string | null
           weather_icon: string | null
           weather_location: string | null
+          weather_sunrise: string | null
+          weather_sunset: string | null
           weather_temperature: number | null
         }
         Insert: {
@@ -215,6 +217,8 @@ export type Database = {
           weather_description?: string | null
           weather_icon?: string | null
           weather_location?: string | null
+          weather_sunrise?: string | null
+          weather_sunset?: string | null
           weather_temperature?: number | null
         }
         Update: {
@@ -239,6 +243,8 @@ export type Database = {
           weather_description?: string | null
           weather_icon?: string | null
           weather_location?: string | null
+          weather_sunrise?: string | null
+          weather_sunset?: string | null
           weather_temperature?: number | null
         }
         Relationships: []

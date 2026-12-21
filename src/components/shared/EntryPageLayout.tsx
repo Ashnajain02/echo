@@ -1,11 +1,8 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { WeatherData, Mood } from '@/types';
-import {
-  deriveWeatherCategory,
-  deriveTimeOfDay,
-} from '@/components/journal/weather-overlay';
+import { deriveWeatherScene } from '@/components/journal/weather-overlay';
 import { useFullscreenWeather } from '@/contexts/WeatherOverlayContext';
 import { moodLabels } from '@/constants/moods';
 import { formatEntryDayName, formatEntryDateWithYear, formatEntryTime } from '@/utils/dateUtils';
@@ -54,8 +51,10 @@ const EntryPageLayout: React.FC<EntryPageLayoutProps> = ({
   const formattedDateWithYear = formatEntryDateWithYear(dateSource);
   const formattedTime = timestamp ? formatEntryTime(timestamp) : '';
 
-  const weatherCategory = weather?.description ? deriveWeatherCategory(weather.description) : null;
-  const timeOfDay = deriveTimeOfDay(timestamp || date);
+  const weatherScene = useMemo(
+    () => (weather?.description ? deriveWeatherScene(weather, dateSource) : null),
+    [weather, dateSource],
+  );
 
   const tempFormatter = formatTemp || ((celsius: number) => formatTemperature(celsius));
 
@@ -72,16 +71,13 @@ const EntryPageLayout: React.FC<EntryPageLayoutProps> = ({
   const { setEntry } = useFullscreenWeather();
   useEffect(() => {
     const element = containerRef.current;
-    if (!element || !weatherCategory || !weatherEnabled) {
+    if (!element || !weatherScene || !weatherEnabled) {
       setEntry(overlayOwnerId, null);
       return;
     }
-    setEntry(overlayOwnerId, {
-      element,
-      weather: { category: weatherCategory, timeOfDay },
-    });
+    setEntry(overlayOwnerId, { element, weather: weatherScene });
     return () => setEntry(overlayOwnerId, null);
-  }, [overlayOwnerId, setEntry, weatherCategory, weatherEnabled, timeOfDay]);
+  }, [overlayOwnerId, setEntry, weatherScene, weatherEnabled]);
 
   return (
     <motion.div

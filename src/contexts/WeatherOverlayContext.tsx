@@ -7,8 +7,9 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { WeatherOverlay } from '@/components/journal/weather-overlay';
-import type { WeatherCategory, TimeOfDay } from '@/components/journal/weather-overlay';
+import { AnimatePresence } from 'framer-motion';
+import { WeatherOverlay, weatherSceneKey } from '@/components/journal/weather-overlay';
+import type { WeatherScene } from '@/components/journal/weather-overlay';
 
 /**
  * Fullscreen weather overlay portal.
@@ -20,7 +21,7 @@ import type { WeatherCategory, TimeOfDay } from '@/components/journal/weather-ov
  *     On every visibility change, we pick the entry with the largest visible
  *     viewport area and render its weather.
  *   - When no registered entry is in view (e.g. the landing-page hero, the
- *     email/contact section), the overlay fades out over 500ms.
+ *     email/contact section), the overlay fades out.
  *
  * Why a single context rather than per-entry overlays:
  *   The overlay is `position: fixed`, so multiple instances would stack and
@@ -28,14 +29,9 @@ import type { WeatherCategory, TimeOfDay } from '@/components/journal/weather-ov
  *   a single, testable question.
  */
 
-interface FullscreenWeather {
-  category: WeatherCategory;
-  timeOfDay: TimeOfDay;
-}
-
 interface EntryRegistration {
   element: HTMLElement;
-  weather: FullscreenWeather;
+  weather: WeatherScene;
 }
 
 interface WeatherOverlayValue {
@@ -44,16 +40,14 @@ interface WeatherOverlayValue {
 
 const WeatherOverlayContext = createContext<WeatherOverlayValue | null>(null);
 
-const FADE_OUT_MS = 500;
-
 // IntersectionObserver granularity. More thresholds = smoother handoff between
 // entries during scroll, at minor CPU cost. Six steps is plenty.
 const OBSERVER_THRESHOLDS = [0, 0.1, 0.25, 0.5, 0.75, 1];
 
-function sameWeather(a: FullscreenWeather | null, b: FullscreenWeather | null) {
+function sameWeather(a: WeatherScene | null, b: WeatherScene | null) {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.category === b.category && a.timeOfDay === b.timeOfDay;
+  return weatherSceneKey(a) === weatherSceneKey(b);
 }
 
 function visibleArea(rect: DOMRect): number {
@@ -66,17 +60,14 @@ function visibleArea(rect: DOMRect): number {
 
 export const WeatherOverlayProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // What the observer thinks is currently focused.
-  const [focused, setFocused] = useState<FullscreenWeather | null>(null);
-  // What's actually mounted in the DOM. Lags `focused` by FADE_OUT_MS when
-  // focused becomes null, so the canvas can fade out before unmounting.
-  const [displayed, setDisplayed] = useState<FullscreenWeather | null>(null);
+  const [focused, setFocused] = useState<WeatherScene | null>(null);
 
   const registryRef = useRef<Map<string, EntryRegistration>>(new Map());
 
   // Recompute which entry is the most-visible focal entry. Called from the
   // observer callback. Kept stable so it can be safely referenced from a ref.
   const recompute = useCallback(() => {
-    let best: FullscreenWeather | null = null;
+    let best: WeatherScene | null = null;
     let bestArea = 0;
     for (const { element, weather } of registryRef.current.values()) {
       const area = visibleArea(element.getBoundingClientRect());
@@ -96,17 +87,6 @@ export const WeatherOverlayProvider: React.FC<{ children: React.ReactNode }> = (
       threshold: OBSERVER_THRESHOLDS,
     });
   }
-
-  // Defer-unmount the displayed overlay so the WeatherOverlay's built-in
-  // 500ms opacity transition can complete before we tear down the canvas.
-  useEffect(() => {
-    if (focused) {
-      setDisplayed(focused);
-      return;
-    }
-    const timer = window.setTimeout(() => setDisplayed(null), FADE_OUT_MS);
-    return () => window.clearTimeout(timer);
-  }, [focused]);
 
   // Tear down observer on unmount.
   useEffect(() => () => observerRef.current?.disconnect(), []);
@@ -148,17 +128,11 @@ export const WeatherOverlayProvider: React.FC<{ children: React.ReactNode }> = (
         DOM order makes the page win the tie-break and paint over the overlay.
         Reordering here costs nothing and avoids negative-z-index hacks.
       */}
-      {displayed && (
-        <WeatherOverlay
-          key={`${displayed.category}-${displayed.timeOfDay}`}
-          category={displayed.category}
-          timeOfDay={displayed.timeOfDay}
-          isVisible
-          opacity={focused ? 1 : 0}
-          phase="playing"
-          fullscreen
-        />
-      )}
+      <AnimatePresence>
+        {focused && (
+          <WeatherOverlay key={weatherSceneKey(focused)} scene={focused} />
+        )}
+      </AnimatePresence>
       {children}
     </WeatherOverlayContext.Provider>
   );
