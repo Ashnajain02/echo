@@ -88,13 +88,17 @@ describe('the editor', () => {
     expect(db.journal_entries[0].status).toBe('draft');
   });
 
-  it.each(['Publish', 'Save Draft'])('stays open with an error when %s fails', async (button) => {
+  it.each(['Publish', 'Save Draft'])('stays open with the text when %s fails', async (button) => {
     const onComplete = vi.fn();
+    vi.mocked(window.confirm).mockReturnValue(false);
     await open(<JournalEditor onComplete={onComplete} />);
     control.failWrites = true;
     type('<p>my words</p>');
     fireEvent.click(screen.getByText(button));
-    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    await waitFor(() => {
+      const toldUser = toastError.mock.calls.length + vi.mocked(window.confirm).mock.calls.length;
+      expect(toldUser).toBeGreaterThan(0);
+    });
     expect(onComplete).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Entry')).toHaveValue('<p>my words</p>');
 
@@ -102,6 +106,42 @@ describe('the editor', () => {
     fireEvent.click(await screen.findByText(button));
     await waitFor(() => expect(onComplete).toHaveBeenCalled());
     expect(db.journal_entries).toHaveLength(1);
+  });
+
+  it('can be left while a save is failing, and still saves the text later', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const onComplete = vi.fn();
+      await open(<JournalEditor onComplete={onComplete} />);
+      control.failWrites = true;
+      type('<p>my words</p>');
+      fireEvent.click(screen.getByText('Save Draft'));
+      await waitFor(() => expect(onComplete).toHaveBeenCalled());
+
+      control.failWrites = false;
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      await waitFor(() => expect(db.journal_entries).toHaveLength(1));
+      expect((await readRow()).content).toBe('<p>my words</p>');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('can be left when the draft changed elsewhere, without touching the newer text', async () => {
+    await addRow('d1');
+    await open();
+    await waitFor(() => expect(drafts.drafts).toHaveLength(1));
+    const [draft] = drafts.drafts;
+    cleanup();
+    const onComplete = vi.fn();
+    await open(<JournalEditor initialDraft={draft} onComplete={onComplete} />);
+    await waitFor(() => expect(drafts.drafts).toHaveLength(1));
+    await saveElsewhere('<p>newer</p>');
+    type('<p>old</p>');
+    fireEvent.click(screen.getByText('Save Draft'));
+    await waitFor(() => expect(onComplete).toHaveBeenCalled());
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('changed somewhere else'));
+    expect((await readRow()).content).toBe('<p>newer</p>');
   });
 });
 

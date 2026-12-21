@@ -1,5 +1,6 @@
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useEffect } from "react";
+import { Button } from "@/components/ui/button";
 import { logger } from "@/lib/logger";
 
 const NotFound = () => {
@@ -10,15 +11,11 @@ const NotFound = () => {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-6">
-      <div className="text-center">
-        <h1 className="font-display text-6xl text-foreground mb-4">404</h1>
-        <p className="text-lg text-muted-foreground mb-6">Oops! Page not found</p>
-        <a href="/" className="editorial-link text-primary hover:text-primary/80">
-          Return to Home
-        </a>
-      </div>
-    </div>
+    <main className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <h1 className="page-title">This page doesn't exist</h1>
+      <p className="text-muted-foreground">The link may be old, or mistyped.</p>
+      <Button asChild className="mt-2"><Link to="/">Back to Echo</Link></Button>
+    </main>
   );
 };
 

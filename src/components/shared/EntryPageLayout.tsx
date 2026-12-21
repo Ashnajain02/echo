@@ -5,61 +5,48 @@ import { WeatherData, Mood } from '@/types';
 import { deriveWeatherScene } from '@/components/journal/weather-overlay';
 import { useFullscreenWeather } from '@/contexts/WeatherOverlayContext';
 import { moodLabels } from '@/constants/moods';
-import { formatEntryDayName, formatEntryDateWithYear, formatEntryTime } from '@/utils/dateUtils';
+import { formatEntryDayName, formatEntryDateWithYear, formatEntryTime, formatFullDate } from '@/utils/dateUtils';
 import { formatTemperature } from '@/utils/temperature';
 
 interface EntryPageLayoutProps {
-  // Date/time
   date: string;         // YYYY-MM-DD
   timestamp?: string;   // ISO string
-  // Metadata
+  /** Shown in place of the date, which then moves to the line above it. */
+  title?: string;
   mood?: Mood;
   weather?: WeatherData;
   // Weather overlay — whether it's shown for this entry right now (gated by
-  // the account-wide "Show weather effects" setting upstream; see Settings >
-  // Display). There's no per-entry toggle.
+  // the account-wide "Weather effects" setting upstream; see Settings).
+  // There's no per-entry toggle.
   weatherEnabled?: boolean;
-  // Temperature formatting
   formatTemperature?: (celsius: number) => string;
-  // Top-right actions slot
-  actions?: React.ReactNode;
-  // Additional metadata line content
-  metadataExtra?: React.ReactNode;
-  // Content sections
+  /** Replaces the line of details under the title, for editing them. */
+  details?: React.ReactNode;
   children: React.ReactNode;
-  // Below-content sections (reflection, comments, etc.)
+  /** Reflection, notes and the entry's menu. */
   footer?: React.ReactNode;
-  // Styling
   className?: string;
 }
 
 const EntryPageLayout: React.FC<EntryPageLayoutProps> = ({
   date,
   timestamp,
+  title,
   mood,
   weather,
   weatherEnabled = true,
-  formatTemperature: formatTemp,
-  actions,
-  metadataExtra,
+  formatTemperature: formatTemp = (celsius) => formatTemperature(celsius),
+  details,
   children,
   footer,
   className,
 }) => {
   const dateSource = timestamp || date;
-  const formattedDayName = formatEntryDayName(dateSource);
-  const formattedDateWithYear = formatEntryDateWithYear(dateSource);
-  const formattedTime = timestamp ? formatEntryTime(timestamp) : '';
 
   const weatherScene = useMemo(
     () => (weather?.description ? deriveWeatherScene(weather, dateSource) : null),
     [weather, dateSource],
   );
-
-  const tempFormatter = formatTemp || ((celsius: number) => formatTemperature(celsius));
-
-  const hasLocation = Boolean(weather?.location?.trim());
-  const hasLedgerData = Boolean(formattedTime || hasLocation || weather || mood);
 
   // Register this entry with the fullscreen overlay portal. The portal owns
   // a single shared IntersectionObserver and picks whichever registered
@@ -79,90 +66,37 @@ const EntryPageLayout: React.FC<EntryPageLayoutProps> = ({
     return () => setEntry(overlayOwnerId, null);
   }, [overlayOwnerId, setEntry, weatherScene, weatherEnabled]);
 
+  const facts = [
+    timestamp && formatEntryTime(timestamp),
+    weather?.location?.trim(),
+    weather && [formatTemp(weather.temperature), weather.description?.toLowerCase()].filter(Boolean).join(' '),
+    mood && (moodLabels[mood] || mood),
+  ].filter(Boolean);
+
   return (
-    <motion.div
+    <motion.article
       ref={containerRef}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.5 }}
-      className={cn("relative", className)}
+      className={cn("relative z-10", className)}
     >
-      {/* Page content */}
-      <div className="relative z-10">
-        {/* Actions — top right */}
-        {actions && (
-          <div className="flex justify-end mb-6">
-            {actions}
-          </div>
-        )}
-
-        {/* Date — eyebrow day name + full date hero */}
-        <div className="text-center mb-2">
-          <p className="text-sm tracking-[0.2em] uppercase text-muted-foreground">
-            {formattedDayName}
+      <p className="text-sm text-muted-foreground mb-2">
+        {title ? formatFullDate(dateSource) : formatEntryDayName(dateSource)}
+      </p>
+      <h1 className="page-title">{title ?? formatEntryDateWithYear(dateSource)}</h1>
+      <div className="mt-3.5">
+        {details ?? (
+          <p className="detail-line">
+            {facts.map((fact) => <span key={fact}>{fact}</span>)}
           </p>
-        </div>
-        <div className="text-center mb-6">
-          <h1 className="font-display text-4xl md:text-5xl font-normal text-foreground tracking-tight leading-tight">
-            {formattedDateWithYear}
-          </h1>
-          {metadataExtra && (
-            <p className="text-xs text-muted-foreground/70 mt-2">{metadataExtra}</p>
-          )}
-        </div>
-
-        {/* Metadata ledger — Time / Location / Weather / Mood */}
-        {hasLedgerData && (
-          <dl className="entry-ledger mb-6">
-            {formattedTime && (
-              <div className="entry-ledger-field">
-                <dt>Time</dt>
-                <dd>{formattedTime}</dd>
-              </div>
-            )}
-            {hasLocation && (
-              <div className="entry-ledger-field">
-                <dt>Location</dt>
-                <dd>{weather!.location}</dd>
-              </div>
-            )}
-            {weather && (
-              <div className="entry-ledger-field">
-                <dt>Weather</dt>
-                <dd className="capitalize">
-                  {tempFormatter(weather.temperature)}
-                  {weather.description && <> &middot; {weather.description}</>}
-                </dd>
-              </div>
-            )}
-            {mood && (
-              <div className="entry-ledger-field">
-                <dt>Mood</dt>
-                <dd>{moodLabels[mood] || mood}</dd>
-              </div>
-            )}
-          </dl>
-        )}
-
-        {/* Divider */}
-        <div className="flex justify-center mb-10">
-          <div className="w-12 h-px bg-muted-foreground/30" />
-        </div>
-
-        {/* Main content */}
-        {children}
-
-        {/* Footer (reflection, comments, etc.) */}
-        {footer && (
-          <>
-            <div className="flex justify-center my-10">
-              <div className="w-12 h-px bg-muted-foreground/30" />
-            </div>
-            {footer}
-          </>
         )}
       </div>
-    </motion.div>
+
+      <div className="mt-8">{children}</div>
+
+      {footer && <div className="mt-9 border-t border-border pt-2">{footer}</div>}
+    </motion.article>
   );
 };
 

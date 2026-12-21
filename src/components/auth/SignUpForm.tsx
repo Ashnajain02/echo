@@ -9,7 +9,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { GoogleAuthButton } from './GoogleAuthButton';
 import { CheckCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Separator } from '@/components/ui/separator';
 
 const signUpSchema = z.object({
   firstName: z.string().min(1, 'First name is required'),
@@ -71,26 +70,19 @@ export const SignUpForm: React.FC = () => {
     <div className="space-y-4">
       <GoogleAuthButton />
       
-      <div className="relative">
-        <div className="absolute inset-0 flex items-center">
-          <Separator className="w-full" />
-        </div>
-        <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-card px-2 text-muted-foreground">Or continue with email</span>
-        </div>
-      </div>
+      <p className="text-center text-sm text-muted-foreground">or with email</p>
 
       <Form {...form}>
         <form onSubmit={form.handleSubmit(handleSignUp)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3">
             <FormField
               control={form.control}
               name="firstName"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>First Name</FormLabel>
+                  <FormLabel>First name</FormLabel>
                   <FormControl>
-                    <Input placeholder="First Name" {...field} />
+                    <Input {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -102,9 +94,9 @@ export const SignUpForm: React.FC = () => {
               name="lastName"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Last Name</FormLabel>
+                  <FormLabel>Last name</FormLabel>
                   <FormControl>
-                    <Input placeholder="Last Name" {...field} />
+                    <Input {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -119,7 +111,7 @@ export const SignUpForm: React.FC = () => {
               <FormItem>
                 <FormLabel>Email</FormLabel>
                 <FormControl>
-                  <Input type="email" placeholder="Email" {...field} />
+                  <Input type="email" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -133,7 +125,7 @@ export const SignUpForm: React.FC = () => {
               <FormItem>
                 <FormLabel>Password</FormLabel>
                 <FormControl>
-                  <Input type="password" placeholder="Password" {...field} />
+                  <Input type="password" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -145,9 +137,9 @@ export const SignUpForm: React.FC = () => {
             name="confirmPassword"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Confirm Password</FormLabel>
+                <FormLabel>Confirm password</FormLabel>
                 <FormControl>
-                  <Input type="password" placeholder="Confirm Password" {...field} />
+                  <Input type="password" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -159,7 +151,7 @@ export const SignUpForm: React.FC = () => {
             className="w-full" 
             disabled={isLoading}
           >
-            {isLoading ? "Signing up..." : "Sign Up"}
+            {isLoading ? "Creating your account..." : "Create account"}
           </Button>
         </form>
       </Form>

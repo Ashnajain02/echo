@@ -1,27 +1,28 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { JournalEntry } from '@/types';
-import { getPlainTextContent, hasBodyContent } from '@/utils/journalEntryMapper';
+import { getPlainTextContent, hasBodyContent, hasMeaningfulContent } from '@/utils/journalEntryMapper';
 import { trackEvent } from '@/lib/analytics';
-import { getErrorMessage } from '@/lib/errors';
+import { EntryChangedError, getErrorMessage } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { formatEntryTime, getLocalDate } from '@/utils/dateUtils';
-import MusicSection from '@/components/music/MusicSection';
 import { useWeatherData } from '@/hooks/useWeatherData';
-import MoodSelector from '@/components/MoodSelector';
+import { useKeyboardSafeArea } from '@/hooks/useKeyboardSafeArea';
 
+import EditorDetails from './EditorDetails';
 import RichTextEditor from './RichTextEditor';
 import EntryPageLayout from '@/components/shared/EntryPageLayout';
-import { Trash2, Save, Send } from 'lucide-react';
+import { X } from 'lucide-react';
 
 interface JournalEditorContainerProps {
   entry: JournalEntry;
   onPublish: (entry: JournalEntry) => Promise<void>;
   onDelete: () => Promise<void>;
   onSaveAndClose: (entry: JournalEntry) => Promise<void>;
+  /** Leaves without saving, when there is nothing to save. */
+  onClose: () => void;
   onAutoSave: (entry: JournalEntry) => void;
   lastAutoSave: Date | null;
   autoSaveError: string | null;
@@ -32,12 +33,14 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
   onPublish,
   onDelete,
   onSaveAndClose,
+  onClose,
   onAutoSave,
   lastAutoSave,
   autoSaveError,
 }) => {
   const {
     weatherData,
+    isLoadingWeather,
     locationError,
     handleGetWeather
   } = useWeatherData(entry.weather, {
@@ -53,6 +56,8 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const isBusy = isPublishing || isDeleting || isSaving;
+  const [toolbarContainer, setToolbarContainer] = useState<HTMLDivElement | null>(null);
+  const keyboardSafeArea = useKeyboardSafeArea();
 
   const getCurrentEntry = useCallback((): JournalEntry => {
     return {
@@ -67,10 +72,12 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
   // Only opening a draft saves nothing. Once something has changed every later
   // state counts, including changing it back.
   const hasChanged = useRef(false);
+  const hadContent = useRef(false);
   useEffect(() => {
     const current = getCurrentEntry();
     hasChanged.current ||= current.content !== (entry.content || '') || current.mood !== entry.mood
       || current.track !== entry.track || current.weather !== entry.weather;
+    hadContent.current ||= hasMeaningfulContent(current);
     if (hasChanged.current) onAutoSave(current);
   }, [getCurrentEntry, onAutoSave, entry]);
 
@@ -131,101 +138,97 @@ const JournalEditorContainer: React.FC<JournalEditorContainerProps> = ({
     }
   };
 
-  const handleSaveAndClose = async () => {
+  const handleClose = async () => {
     if (isBusy) return;
+    // A new entry nobody wrote in, or a draft nobody changed.
+    if (!hasChanged.current || !hadContent.current) {
+      onClose();
+      return;
+    }
     setIsSaving(true);
     try {
       await onSaveAndClose(getCurrentEntry());
     } catch (error) {
       logger.error('JournalEditorContainer', 'failed to save draft:', error);
-      toast.error(getErrorMessage(error, "Couldn't save your draft. Please try again."));
+      // This screen has no other way out, so a failed save mustn't lock it.
+      const question = error instanceof EntryChangedError
+        ? `${error.message}\n\nLeave without saving what's here?`
+        : "Your draft isn't saved yet. If you leave, Echo keeps trying for as long as it stays open.\n\nLeave anyway?";
+      if (window.confirm(question)) onClose();
     } finally {
       setIsSaving(false);
     }
   };
 
-  const autoSaveText = autoSaveError
-    ? <span role="status" className="text-destructive">{autoSaveError}</span>
-    : lastAutoSave
-    ? <>Auto-saved {formatEntryTime(lastAutoSave.getTime())}</>
+  const status = isSaving
+    ? 'Saving...'
+    : lastAutoSave && !autoSaveError
+    ? `Saved ${formatEntryTime(lastAutoSave.getTime())}`
     : null;
 
   return (
-    <EntryPageLayout
-      date={entry.date}
-      timestamp={entry.timestamp}
-      mood={selectedMood}
-      weather={weatherData || undefined}
-      metadataExtra={autoSaveText}
-    >
-      {locationError && (
-        <Alert variant="destructive" className="mb-6">
-          <AlertDescription>
-            {locationError}{' '}
-            <Button variant="link" className="p-0 h-auto text-destructive" onClick={handleGetWeather}>
-              Try again
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* Music */}
-      <div className="mb-6">
-        <MusicSection
-          selectedTrack={selectedTrack}
-          onTrackSelect={setSelectedTrack}
-        />
-      </div>
-
-      {/* Mood */}
-      <div className="mb-6">
-        <MoodSelector selectedMood={selectedMood} onChange={setSelectedMood} />
-      </div>
-
-      {/* Content - Rich Text Editor */}
-      <div className="mb-8">
-        <RichTextEditor
-          content={content}
-          onChange={setContent}
-          onUploadingChange={setIsUploading}
-          placeholder="What's on your mind today..."
-          disabled={isBusy}
-        />
-      </div>
-
-      {/* Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-6">
+    <div className="fixed inset-x-0 flex flex-col" style={keyboardSafeArea}>
+      <header className="shrink-0 flex items-center gap-2 h-[3.625rem] md:h-[4.25rem] px-3 md:px-5">
         <Button
           variant="ghost"
-          onClick={handleDelete}
-          disabled={isBusy}
-          className="px-3 sm:px-4 text-destructive hover:text-destructive hover:bg-destructive/10"
+          size="icon"
+          onClick={handleClose}
+          disabled={isBusy || isUploading}
+          title="Save draft and close"
+          className="shrink-0 text-muted-foreground"
         >
-          <Trash2 className="h-4 w-4" />
-          {isDeleting ? "Deleting..." : "Delete"}
+          <X />
+          <span className="sr-only">Save Draft</span>
         </Button>
+        <p role="status" className="min-w-0 flex-1 text-sm leading-tight text-muted-foreground">{status}</p>
+        <Button variant="ghost" onClick={handleDelete} disabled={isBusy} className="text-muted-foreground hover:text-destructive">
+          {isDeleting ? 'Deleting...' : 'Delete'}
+        </Button>
+        <Button onClick={handlePublish} disabled={isBusy || isUploading}>
+          {isPublishing ? 'Publishing...' : 'Publish'}
+        </Button>
+      </header>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          <Button
-            variant="outline"
-            onClick={handleSaveAndClose}
-            disabled={isBusy || isUploading}
-            className="px-3 sm:px-4 text-muted-foreground"
+      {/* On its own line: these are too long to fit between the buttons on a phone. */}
+      <p role="status" className="shrink-0 px-6 text-center text-sm text-destructive">{autoSaveError}</p>
+
+      <main className="fade-under-bar flex-1 min-h-0 overflow-y-auto">
+        <div className="page">
+          <EntryPageLayout
+            date={entry.date}
+            timestamp={entry.timestamp}
+            weather={weatherData || undefined}
+            details={
+              <EditorDetails
+                timestamp={entry.timestamp}
+                weather={weatherData}
+                isLoadingWeather={isLoadingWeather}
+                weatherError={locationError}
+                onGetWeather={handleGetWeather}
+                mood={selectedMood}
+                onMoodChange={setSelectedMood}
+                track={selectedTrack}
+                onTrackChange={setSelectedTrack}
+              />
+            }
           >
-            <Save className="h-4 w-4" />
-            {isSaving ? 'Saving...' : 'Save Draft'}
-          </Button>
-          <Button
-            onClick={handlePublish}
-            disabled={isBusy || isUploading}
-            className="px-3 sm:px-4 bg-foreground text-background hover:bg-foreground/90"
-          >
-            <Send className="h-4 w-4" />
-            {isPublishing ? "Publishing..." : "Publish"}
-          </Button>
+            <RichTextEditor
+              content={content}
+              onChange={setContent}
+              onUploadingChange={setIsUploading}
+              placeholder="What's on your mind today..."
+              disabled={isBusy}
+              toolbarContainer={toolbarContainer}
+            />
+          </EntryPageLayout>
         </div>
-      </div>
-    </EntryPageLayout>
+      </main>
+
+      <div
+        ref={setToolbarContainer}
+        className="shrink-0 border-t border-border bg-background px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]"
+      />
+    </div>
   );
 };
 

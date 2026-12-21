@@ -62,7 +62,7 @@ const EntryActions: React.FC<EntryActionsProps> = ({ onEdit, onDelete }) => {
             variant="ghost"
             size="icon"
             aria-label="Entry actions"
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+            className="h-11 w-11 -mr-3 text-muted-foreground"
           >
             <MoreHorizontal className="h-4 w-4" />
           </Button>
@@ -85,7 +85,7 @@ const EntryActions: React.FC<EntryActionsProps> = ({ onEdit, onDelete }) => {
       <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="font-display text-xl">Delete this entry?</AlertDialogTitle>
+            <AlertDialogTitle>Delete this entry?</AlertDialogTitle>
             <AlertDialogDescription>
               This action cannot be undone. This entry will be permanently deleted.
               Any letters to your future self are kept. They still arrive, and once

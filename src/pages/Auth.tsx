@@ -2,8 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPath, useLocation, useNavigate, useSearchParams, type Path } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Button } from '@/components/ui/button';
 import Layout from '@/components/Layout';
 import { AlertTriangle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -12,10 +11,25 @@ import { SignUpForm } from '@/components/auth/SignUpForm';
 import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
 import { UpdatePasswordForm } from '@/components/auth/UpdatePasswordForm';
 
+type AuthView = 'signin' | 'signup' | 'reset' | 'update-password';
+
+const TITLES: Record<AuthView, string> = {
+  signin: 'Welcome back',
+  signup: 'Start your journal',
+  reset: 'Reset your password',
+  'update-password': 'Choose a new password',
+};
+
+const SwitchView: React.FC<{ question: string; action: string; onClick: () => void }> = ({ question, action, onClick }) => (
+  <p className="mt-6 text-center text-sm text-muted-foreground">
+    {question}
+    <Button variant="link" className="px-1.5" onClick={onClick}>{action}</Button>
+  </p>
+);
+
 const Auth = () => {
-  const [activeTab, setActiveTab] = useState('signin');
+  const [view, setView] = useState<AuthView>('signin');
   const [linkError, setLinkError] = useState<string | null>(null);
-  const [showUpdateTab, setShowUpdateTab] = useState(false);
   const [initialLoadComplete, setInitialLoadComplete] = useState(false);
   const { authState, isPasswordRecovery, finishPasswordRecovery } = useAuth();
   const navigate = useNavigate();
@@ -45,15 +59,15 @@ const Auth = () => {
     const errorCode = searchParams.get('error_code') ?? hashParams.get('error_code');
     
     if (errorCode === 'otp_expired') {
-      setLinkError('That link has expired or was already used. If you were resetting your password, ask for a new link in the Reset tab. If you were confirming your email, try signing in.');
-      if (tab === 'update-password') setActiveTab('reset');
+      setLinkError('That link has expired or was already used. If you were resetting your password, ask for a new link with Forgot password. If you were confirming your email, try signing in.');
+      if (tab === 'update-password') setView('reset');
     } else if (error) {
       setLinkError("Signing in didn't finish. Please try again.");
     } else if (tab === 'update-password' || tab === 'reset') {
       // Choosing a new password only works from a reset link, which is handled above.
-      setActiveTab('reset');
+      setView('reset');
     } else if (tab === 'signup') {
-      setActiveTab('signup');
+      setView('signup');
     }
     
     setInitialLoadComplete(true);
@@ -61,94 +75,53 @@ const Auth = () => {
 
   useEffect(() => {
     if (isPasswordRecovery) {
-      setActiveTab('update-password');
-      setShowUpdateTab(true);
+      setView('update-password');
     }
   }, [isPasswordRecovery]);
 
-  const handleTabChange = (value: string) => {
-    setActiveTab(value);
+  const showView = (next: AuthView) => {
+    setView(next);
     // Update URL without causing a page refresh
     const newSearchParams = new URLSearchParams(searchParams);
-    if (value === 'signin') {
+    if (next === 'signin') {
       newSearchParams.delete('tab');
     } else {
-      newSearchParams.set('tab', value);
+      newSearchParams.set('tab', next);
     }
     setSearchParams(newSearchParams, { replace: true });
   };
-  
-  const handleForgotPassword = () => {
-    setActiveTab('reset');
-    const newSearchParams = new URLSearchParams(searchParams);
-    newSearchParams.set('tab', 'reset');
-    setSearchParams(newSearchParams, { replace: true });
-  };
-  
+
   const handleBackToSignIn = () => {
     finishPasswordRecovery();
-    setActiveTab('signin');
-    const newSearchParams = new URLSearchParams(searchParams);
-    newSearchParams.delete('tab');
-    setSearchParams(newSearchParams, { replace: true });
+    showView('signin');
   };
 
   return (
     <Layout>
-      <div className="container mx-auto flex flex-col items-center justify-center max-w-md py-8">
-        <h1 className="text-3xl font-bold mb-8">Welcome to Echo</h1>
-        
-        <Card className="w-full">
-          <CardHeader>
-            <CardTitle className="text-center">Account Access</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Tabs 
-              value={activeTab} 
-              onValueChange={handleTabChange} 
-              defaultValue="signin"
-            >
-              <TabsList className={`grid w-full ${showUpdateTab ? 'grid-cols-4' : 'grid-cols-3'} mb-6`}>
-                <TabsTrigger value="signin">Sign In</TabsTrigger>
-                <TabsTrigger value="signup">Sign Up</TabsTrigger>
-                <TabsTrigger value="reset">Reset</TabsTrigger>
-                {showUpdateTab && <TabsTrigger value="update-password">Update</TabsTrigger>}
-              </TabsList>
-              
-              {linkError && (
-                <Alert variant="warning" className="mb-4">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription>
-                    {linkError}
-                  </AlertDescription>
-                </Alert>
-              )}
-              
-              <TabsContent value="signin">
-                <SignInForm onForgotPassword={handleForgotPassword} destination={destination} />
-              </TabsContent>
-              
-              <TabsContent value="signup">
-                <SignUpForm />
-              </TabsContent>
-              
-              <TabsContent value="reset">
-                <ResetPasswordForm 
-                  onBackToSignIn={handleBackToSignIn}
-                />
-              </TabsContent>
-              
-              <TabsContent value="update-password">
-                <UpdatePasswordForm 
-                  onBackToSignIn={handleBackToSignIn}
-                />
-              </TabsContent>
-            </Tabs>
-          </CardContent>
-          <CardFooter className="flex flex-col text-sm text-center text-muted-foreground">
-            <p>Your secure place to journal, track mood, weather, and music</p>
-          </CardFooter>
-        </Card>
+      <div className="mx-auto w-full max-w-[26rem] px-6 pt-10 md:pt-16 pb-16">
+        <h1 className="page-title text-center mb-8">{TITLES[view]}</h1>
+
+        {linkError && (
+          <Alert variant="warning" className="mb-6">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>{linkError}</AlertDescription>
+          </Alert>
+        )}
+
+        {view === 'signin' && (
+          <>
+            <SignInForm onForgotPassword={() => showView('reset')} destination={destination} />
+            <SwitchView question="New here?" action="Create an account" onClick={() => showView('signup')} />
+          </>
+        )}
+        {view === 'signup' && (
+          <>
+            <SignUpForm />
+            <SwitchView question="Already have an account?" action="Sign in" onClick={() => showView('signin')} />
+          </>
+        )}
+        {view === 'reset' && <ResetPasswordForm onBackToSignIn={handleBackToSignIn} />}
+        {view === 'update-password' && <UpdatePasswordForm onBackToSignIn={handleBackToSignIn} />}
       </div>
     </Layout>
   );

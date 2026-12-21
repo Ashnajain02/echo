@@ -1,7 +1,7 @@
-
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { PageLoader } from '@/components/shared/CenteredMessage';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -12,8 +12,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   const location = useLocation();
 
   if (authState.loading) {
-    // You could render a loading spinner here
-    return <div className="flex items-center justify-center h-screen">Loading...</div>;
+    return <div className="fixed inset-0"><PageLoader /></div>;
   }
 
   if (!authState.user) {

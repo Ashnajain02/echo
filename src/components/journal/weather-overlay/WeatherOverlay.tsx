@@ -16,6 +16,26 @@ const SLOW_FRAME_MS = 1000 / 30;
 const MAX_PIXEL_RATIO = 2;
 
 /**
+ * How strongly each scene shows in evening colors. The scenes are painted for
+ * pale paper, so the bright ones would hide light text.
+ */
+const EVENING_STRENGTH: Record<WeatherCategory, number> = {
+  clear: 0.15,
+  'partly-cloudy': 0.16,
+  cloudy: 0.35,
+  fog: 0.35,
+  drizzle: 0.6,
+  rain: 0.6,
+  thunder: 0.4,
+  sleet: 0.5,
+  snow: 0.5,
+};
+const CLEAR_NIGHT_STRENGTH = 0.38;
+
+const eveningStrength = ({ category, timeOfDay }: WeatherScene) =>
+  category === 'clear' && timeOfDay === 'night' ? CLEAR_NIGHT_STRENGTH : EVENING_STRENGTH[category];
+
+/**
  * Fullscreen weather behind the page. Wrap in <AnimatePresence> so one scene
  * dissolves into the next.
  */
@@ -88,7 +108,11 @@ const WeatherOverlay: React.FC<WeatherOverlayProps> = ({ scene }) => {
       exit={{ opacity: 0 }}
       transition={{ duration: 0.8, ease: 'easeInOut' }}
     >
-      <canvas ref={canvasRef} className="block w-full h-full" />
+      <canvas
+        ref={canvasRef}
+        className="block w-full h-full dark:opacity-[var(--evening-strength)]"
+        style={{ '--evening-strength': eveningStrength(scene) } as React.CSSProperties}
+      />
     </motion.div>
   );
 };

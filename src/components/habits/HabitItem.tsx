@@ -2,7 +2,13 @@ import React, { useState } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Pencil, Trash2, Check, X } from 'lucide-react';
+import { Pencil, Trash2, Check, X, MoreHorizontal } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
 interface HabitItemProps {
@@ -42,66 +48,59 @@ export const HabitItem: React.FC<HabitItemProps> = ({
 
   if (isEditing) {
     return (
-      <div className="flex items-center gap-2 p-3 rounded-lg bg-card border border-border">
+      <li className="list-row gap-1">
         <Input
           value={editName}
           onChange={(e) => setEditName(e.target.value)}
           onKeyDown={handleKeyDown}
+          aria-label="Habit name"
           className="flex-1"
           autoFocus
         />
         <Button size="icon" variant="ghost" onClick={handleSave} aria-label="Save name">
-          <Check className="h-4 w-4" />
+          <Check />
         </Button>
         <Button size="icon" variant="ghost" onClick={handleCancel} aria-label="Cancel">
-          <X className="h-4 w-4" />
+          <X />
         </Button>
-      </div>
+      </li>
     );
   }
 
   return (
-    <div
-      className={cn(
-        "flex items-center gap-3 p-3 rounded-lg bg-card border border-border transition-all duration-200",
-        isCompleted && "bg-accent/30 border-accent"
-      )}
-    >
+    <li className="list-row">
       <Checkbox
         id={id}
         checked={isCompleted}
         onCheckedChange={onToggle}
-        className="h-5 w-5"
+        className="h-[1.6rem] w-[1.6rem] rounded-full border-muted-foreground data-[state=checked]:border-primary"
       />
       <label
         htmlFor={id}
         className={cn(
-          "flex-1 text-sm font-body cursor-pointer transition-all",
-          isCompleted && "line-through text-muted-foreground"
+          "flex-1 min-w-0 break-words py-2 cursor-pointer transition-colors",
+          isCompleted && "text-muted-foreground"
         )}
       >
         {name}
       </label>
-      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-within:opacity-100 transition-opacity">
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={() => setIsEditing(true)}
-          aria-label={`Rename ${name}`}
-          className="h-8 w-8 text-muted-foreground hover:text-foreground"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={onDelete}
-          aria-label={`Delete ${name}`}
-          className="h-8 w-8 text-muted-foreground hover:text-destructive"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-    </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="icon" variant="ghost" aria-label={`Options for ${name}`} className="h-11 w-11 -mr-3 text-muted-foreground">
+            <MoreHorizontal />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setIsEditing(true)}>
+            <Pencil className="h-4 w-4 mr-2" />
+            Rename
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onDelete} className="text-destructive focus:text-destructive">
+            <Trash2 className="h-4 w-4 mr-2" />
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
   );
 };

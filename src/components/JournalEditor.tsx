@@ -62,6 +62,7 @@ const JournalEditor: React.FC<JournalEditorProps> = ({ initialDraft, onComplete 
       onPublish={handlePublish}
       onDelete={handleDelete}
       onSaveAndClose={handleSaveAndClose}
+      onClose={() => onComplete?.()}
       onAutoSave={autoSaveDraft}
       lastAutoSave={lastAutoSave}
       autoSaveError={autoSaveError}

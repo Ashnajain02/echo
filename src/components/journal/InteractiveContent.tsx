@@ -20,7 +20,7 @@ interface InteractiveContentProps {
  * Keep this in one place so reading and editing the same entry render
  * identically and the landing-page demo matches a signed-in user's view.
  */
-export const ENTRY_PROSE_CLASS = 'text-[1.1rem] leading-[1.9] text-foreground/90';
+export const ENTRY_PROSE_CLASS = 'text-[1.0625rem] leading-[1.8] break-words';
 
 /**
  * Renders journal entry content with interactive checkboxes.

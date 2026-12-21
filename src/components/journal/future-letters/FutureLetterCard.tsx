@@ -157,19 +157,19 @@ const FutureLetterCard: React.FC<FutureLetterCardProps> = ({ letter, onOpen, onS
           >
             <div className="flex items-center gap-2 mb-3">
               <FutureLetterEnvelope className="future-letter-envelope-svg--tiny" />
-              <span className="text-xs uppercase tracking-wider text-muted-foreground">
+              <span className="text-sm text-muted-foreground">
                 A letter to your future self &middot; sealed {formatShortDate(letter.createdAt)}
               </span>
             </div>
 
-            <p className="font-script text-2xl leading-relaxed text-foreground whitespace-pre-wrap">
+            <p className="font-script text-2xl leading-relaxed text-foreground whitespace-pre-wrap break-words">
               {letter.message}
             </p>
 
             {letter.reply ? (
               <div className="future-letter-reply mt-5 pt-4 border-t border-border/50">
-                <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1.5">Your reply</p>
-                <p className="text-sm text-foreground/90 whitespace-pre-wrap">{letter.reply}</p>
+                <p className="text-sm text-muted-foreground mb-1.5">Your reply</p>
+                <p className="text-sm whitespace-pre-wrap break-words">{letter.reply}</p>
               </div>
             ) : replyDraft !== undefined ? (
               <div className="mt-5 pt-4 border-t border-border/50">

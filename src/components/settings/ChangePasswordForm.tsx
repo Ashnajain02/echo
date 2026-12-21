@@ -59,12 +59,11 @@ export const ChangePasswordForm: React.FC = () => {
           name="currentPassword"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Current Password</FormLabel>
+              <FormLabel>Current password</FormLabel>
               <FormControl>
                 <Input
                   type="password"
                   autoComplete="current-password"
-                  placeholder="Current password"
                   {...field}
                 />
               </FormControl>
@@ -78,12 +77,11 @@ export const ChangePasswordForm: React.FC = () => {
           name="newPassword"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>New Password</FormLabel>
+              <FormLabel>New password</FormLabel>
               <FormControl>
                 <Input
                   type="password"
                   autoComplete="new-password"
-                  placeholder="New password"
                   {...field}
                 />
               </FormControl>
@@ -97,12 +95,11 @@ export const ChangePasswordForm: React.FC = () => {
           name="confirmNewPassword"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Confirm New Password</FormLabel>
+              <FormLabel>Confirm new password</FormLabel>
               <FormControl>
                 <Input
                   type="password"
                   autoComplete="new-password"
-                  placeholder="Confirm new password"
                   {...field}
                 />
               </FormControl>
@@ -112,7 +109,7 @@ export const ChangePasswordForm: React.FC = () => {
         />
 
         <Button type="submit" disabled={isLoading}>
-          {isLoading ? 'Updating...' : 'Change Password'}
+          {isLoading ? 'Updating...' : 'Change password'}
         </Button>
       </form>
     </Form>

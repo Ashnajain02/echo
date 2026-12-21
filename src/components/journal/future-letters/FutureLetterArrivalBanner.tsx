@@ -55,7 +55,7 @@ const FutureLetterArrivalBanner: React.FC = () => {
     <>
       {/* The list can empty out while the orphaned-letter dialog is still up
           — so don't leave its padding behind. */}
-      <div className={dueLetters.length > 0 ? 'w-full max-w-3xl mx-auto px-6 md:px-16 pt-8' : undefined}>
+      <div className={dueLetters.length > 0 ? 'mb-10' : undefined}>
         {dueLetters.map((letter) => (
           <button
             key={letter.id}

@@ -2,10 +2,11 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { JournalComment } from '@/types';
-import { formatCommentDate, formatCommentTime } from '@/utils/dateUtils';
+import { formatDateTimeStamp } from '@/utils/dateUtils';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { MessageCircle, Calendar, Clock, ChevronDown, ChevronUp, Trash2, Plus, Loader2 } from 'lucide-react';
+import { MessageCircle, ChevronDown, Trash2, Plus, Loader2 } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
   AlertDialog,
@@ -83,58 +84,54 @@ const CommentSection: React.FC<CommentSectionProps> = ({
   };
 
 
+  const hasNotes = comments.length > 0;
+  const handleOpenChange = (open: boolean) => {
+    setIsOpen(open);
+    // Nothing to read yet, so go straight to writing.
+    if (open && !hasNotes) setIsAddingComment(true);
+  };
+  const closeComposer = () => {
+    setIsAddingComment(false);
+    setNewComment('');
+    if (!hasNotes) setIsOpen(false);
+  };
+
   return (
-    <div className={className}>
-      <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+    <>
+      {/* `contents` puts the button in the entry's row of actions, and the
+          notes themselves on a full line under it. */}
+      <Collapsible open={isOpen} onOpenChange={handleOpenChange} className="contents">
         <CollapsibleTrigger asChild>
-          <button type="button" className="w-full text-left flex items-center justify-between mb-4 cursor-pointer hover:bg-muted/30 p-2 rounded-md">
-            <div className="flex items-center gap-2">
-              <MessageCircle className="h-4 w-4" />
-              <span className="font-medium">
-                {comments.length > 0
-                  ? `Notes (${comments.length})`
-                  : 'Notes'}
-              </span>
-            </div>
-            {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          <button type="button" className="quiet-action group">
+            <MessageCircle className="h-[1.1rem] w-[1.1rem]" strokeWidth={1.5} />
+            {hasNotes ? `Notes (${comments.length})` : 'Add a note'}
+            {hasNotes && <ChevronDown className="h-4 w-4 transition-transform group-data-[state=open]:rotate-180" />}
           </button>
         </CollapsibleTrigger>
-        
-        <CollapsibleContent>
-          {comments.length > 0 && (
-            <div className="space-y-4 mb-6">
+
+        <CollapsibleContent className={cn('entry-actions-panel mt-2 pb-2', className)}>
+          {hasNotes && (
+            <ul className="mb-2">
               {comments.map((comment) => (
-                <div
-                  key={comment.id}
-                  className="p-3 bg-muted rounded-md border border-border"
-                >
-                  <div className="flex justify-between">
-                    <div className="text-sm mb-2 whitespace-pre-wrap">{comment.content}</div>
-                    {onDeleteComment && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setCommentToDelete(comment.id)}
-                        aria-label="Delete note"
-                        className="h-6 w-6 -mt-1 -mr-1 text-muted-foreground hover:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
+                <li key={comment.id} className="list-row items-start">
+                  <div className="min-w-0 flex-1 py-1">
+                    <p className="whitespace-pre-wrap break-words">{comment.content}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{formatDateTimeStamp(comment.createdAt)}</p>
                   </div>
-                  <div className="flex items-center text-xs text-muted-foreground gap-2">
-                    <span className="flex items-center gap-1">
-                      <Calendar className="h-3 w-3" />
-                      {formatCommentDate(comment.createdAt)}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
-                      {formatCommentTime(comment.createdAt)}
-                    </span>
-                  </div>
-                </div>
+                  {onDeleteComment && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setCommentToDelete(comment.id)}
+                      aria-label="Delete note"
+                      className="-mr-3 text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 />
+                    </Button>
+                  )}
+                </li>
               ))}
-            </div>
+            </ul>
           )}
 
           {isAddingComment ? (
@@ -149,10 +146,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    setIsAddingComment(false);
-                    setNewComment('');
-                  }}
+                  onClick={closeComposer}
                 >
                   Cancel
                 </Button>
@@ -163,14 +157,14 @@ const CommentSection: React.FC<CommentSectionProps> = ({
               </div>
             </div>
           ) : (
-            <Button
-              variant="outline"
-              className="w-full justify-start"
+            <button
+              type="button"
+              className="quiet-action"
               onClick={() => setIsAddingComment(true)}
             >
-              <Plus className="h-4 w-4 mr-2" />
+              <Plus className="h-4 w-4" />
               New note
-            </Button>
+            </button>
           )}
         </CollapsibleContent>
       </Collapsible>
@@ -195,7 +189,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 };
 

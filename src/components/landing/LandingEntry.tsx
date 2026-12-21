@@ -20,7 +20,7 @@ const LandingEntry: React.FC<LandingEntryProps> = ({ entry }) => {
   // Intentionally one-way: do NOT auto-disable when the entry shrinks below
   // the threshold (e.g. when the Notes section expands and pushes content out
   // of view). There's no per-entry toggle on the landing page (or anywhere
-  // else — see Settings > Display for the account-wide switch in the real app).
+  // else — see Settings for the account-wide switch in the real app).
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -61,7 +61,7 @@ const LandingEntry: React.FC<LandingEntryProps> = ({ entry }) => {
 
   return (
     <div ref={containerRef} className="min-h-screen flex items-center justify-center py-20">
-      <div className="w-full max-w-3xl mx-auto px-6 md:px-16">
+      <div className="w-full max-w-[42rem] mx-auto px-6 md:px-8">
         <EntryPageLayout
           date={entry.date}
           timestamp={entry.timestamp}
@@ -70,8 +70,7 @@ const LandingEntry: React.FC<LandingEntryProps> = ({ entry }) => {
           weatherEnabled={weatherEnabled}
           formatTemperature={formatTemp}
           footer={
-            <div>
-              <div className="pb-4">
+            <div className="entry-actions">
                 <ReflectionModule
                   entryContent={entry.content}
                   entryMood={entry.mood}
@@ -80,14 +79,11 @@ const LandingEntry: React.FC<LandingEntryProps> = ({ entry }) => {
                   reflectionAnswer={entry.reflectionAnswer || null}
                   onSave={handleSaveReflection}
                 />
-              </div>
-              <div className="pb-6 pt-2">
                 <CommentSection
                   comments={comments}
                   onAddComment={handleAddComment}
                   onDeleteComment={handleDeleteComment}
                 />
-              </div>
             </div>
           }
         >

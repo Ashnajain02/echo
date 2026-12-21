@@ -1,5 +1,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -26,6 +27,8 @@ interface RichTextEditorProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  /** Where to put the toolbar. Without one it sits above the text. */
+  toolbarContainer?: HTMLElement | null;
 }
 
 interface ToolbarButtonProps {
@@ -41,13 +44,15 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({ label, onClick, isActive,
   <Button
     type="button"
     variant="ghost"
-    size="sm"
+    size="icon"
+    // Keeps the cursor in the text, and a phone's keyboard open.
+    onMouseDown={(e) => e.preventDefault()}
     onClick={onClick}
     disabled={disabled}
     title={label}
     aria-label={label}
     aria-pressed={isActive}
-    className={cn('h-8 w-8 p-0', isActive && 'bg-accent')}
+    className={cn('text-muted-foreground', isActive && 'bg-accent text-foreground')}
   >
     {children}
   </Button>
@@ -60,6 +65,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   placeholder = "Write your thoughts...",
   className,
   disabled = false,
+  toolbarContainer,
 }) => {
   const { authState } = useAuth();
   const userId = authState.user?.id;
@@ -211,85 +217,87 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     return null;
   }
 
-  return (
-    <div className={cn("space-y-3", className)}>
-      {/* Toolbar */}
-      <div className="flex items-center gap-1 pb-3 border-b border-border" role="toolbar" aria-label="Formatting">
-        <ToolbarButton
-          label="Bold"
-          onClick={() => editor.chain().focus().toggleBold().run()}
-          isActive={editor.isActive('bold')}
-          disabled={disabled}
-        >
-          <Bold className="h-4 w-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Italic"
-          onClick={() => editor.chain().focus().toggleItalic().run()}
-          isActive={editor.isActive('italic')}
-          disabled={disabled}
-        >
-          <Italic className="h-4 w-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Underline"
-          onClick={() => editor.chain().focus().toggleUnderline().run()}
-          isActive={editor.isActive('underline')}
-          disabled={disabled}
-        >
-          <UnderlineIcon className="h-4 w-4" />
-        </ToolbarButton>
-        <div className="w-px h-5 bg-border mx-1" />
-        <ToolbarButton
-          label="Bullet list"
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
-          isActive={editor.isActive('bulletList')}
-          disabled={disabled}
-        >
-          <List className="h-4 w-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Numbered list"
-          onClick={() => editor.chain().focus().toggleOrderedList().run()}
-          isActive={editor.isActive('orderedList')}
-          disabled={disabled}
-        >
-          <ListOrdered className="h-4 w-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Checklist"
-          onClick={() => editor.chain().focus().toggleTaskList().run()}
-          isActive={editor.isActive('taskList')}
-          disabled={disabled}
-        >
-          <CheckSquare className="h-4 w-4" />
-        </ToolbarButton>
-        <div className="w-px h-5 bg-border mx-1" />
-        <ToolbarButton
-          label="Add a photo"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={disabled || isUploading}
-        >
-          {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
-        </ToolbarButton>
-        <div className="w-px h-5 bg-border mx-1" />
-        <ToolbarButton
-          label="Tell your future self something"
-          onClick={handleInsertFutureLetter}
-          disabled={disabled}
-        >
-          <Mail className="h-4 w-4" />
-        </ToolbarButton>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          onChange={handleFileSelect}
-          className="hidden"
-        />
-      </div>
+  const toolbar = (
+    <div
+      role="toolbar"
+      aria-label="Formatting"
+      className={cn('flex flex-wrap items-center', toolbarContainer !== undefined ? 'justify-center' : 'border-b border-border pb-2 -mx-3')}
+    >
+      <ToolbarButton
+        label="Bold"
+        onClick={() => editor.chain().focus().toggleBold().run()}
+        isActive={editor.isActive('bold')}
+        disabled={disabled}
+      >
+        <Bold className="h-4 w-4" />
+      </ToolbarButton>
+      <ToolbarButton
+        label="Italic"
+        onClick={() => editor.chain().focus().toggleItalic().run()}
+        isActive={editor.isActive('italic')}
+        disabled={disabled}
+      >
+        <Italic className="h-4 w-4" />
+      </ToolbarButton>
+      <ToolbarButton
+        label="Underline"
+        onClick={() => editor.chain().focus().toggleUnderline().run()}
+        isActive={editor.isActive('underline')}
+        disabled={disabled}
+      >
+        <UnderlineIcon className="h-4 w-4" />
+      </ToolbarButton>
+      <ToolbarButton
+        label="Bullet list"
+        onClick={() => editor.chain().focus().toggleBulletList().run()}
+        isActive={editor.isActive('bulletList')}
+        disabled={disabled}
+      >
+        <List className="h-4 w-4" />
+      </ToolbarButton>
+      <ToolbarButton
+        label="Numbered list"
+        onClick={() => editor.chain().focus().toggleOrderedList().run()}
+        isActive={editor.isActive('orderedList')}
+        disabled={disabled}
+      >
+        <ListOrdered className="h-4 w-4" />
+      </ToolbarButton>
+      <ToolbarButton
+        label="Checklist"
+        onClick={() => editor.chain().focus().toggleTaskList().run()}
+        isActive={editor.isActive('taskList')}
+        disabled={disabled}
+      >
+        <CheckSquare className="h-4 w-4" />
+      </ToolbarButton>
+      <ToolbarButton
+        label="Add a photo"
+        onClick={() => fileInputRef.current?.click()}
+        disabled={disabled || isUploading}
+      >
+        {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+      </ToolbarButton>
+      <ToolbarButton
+        label="Tell your future self something"
+        onClick={handleInsertFutureLetter}
+        disabled={disabled}
+      >
+        <Mail className="h-4 w-4" />
+      </ToolbarButton>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFileSelect}
+        className="hidden"
+      />
+    </div>
+  );
 
-      {/* Editor */}
+  return (
+    <div className={cn("space-y-4", className)}>
+      {toolbarContainer === undefined ? toolbar : toolbarContainer && createPortal(toolbar, toolbarContainer)}
       <EditorContent editor={editor} />
     </div>
   );
