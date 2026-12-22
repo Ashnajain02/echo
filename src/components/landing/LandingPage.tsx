@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { DemoModeProvider } from '@/contexts/DemoModeContext';
 import EncryptionAnimation from './EncryptionAnimation';
@@ -33,6 +34,11 @@ const LandingPage: React.FC = () => (
             <a href={`mailto:${CONTACT_EMAIL}`} className="whitespace-nowrap text-foreground underline-offset-4 hover:underline">
               {CONTACT_EMAIL}
             </a>
+          </p>
+          <p className="mt-2">
+            <Link to="/about" className="inline-block py-2 text-foreground underline-offset-4 hover:underline">
+              The story behind Echo
+            </Link>
           </p>
         </footer>
       </div>

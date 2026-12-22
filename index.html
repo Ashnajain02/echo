@@ -39,31 +39,51 @@
       } catch (e) {}
     </script>
 
-    <title>Echo</title>
-    <meta name="description" content="Your personal journal for capturing moments, moods, and memories" />
+    <title>Echo | A journaling experience</title>
+    <meta name="description" content="Echo is an online journal that keeps the weather, the song and your mood with every entry. Write, look back, and send letters to your future self." />
 
-    <meta property="og:title" content="Echo" />
-    <meta property="og:description" content="Your personal journal for capturing moments, moods, and memories" />
+    <meta property="og:title" content="Echo | A journaling experience" />
+    <meta property="og:description" content="Echo is an online journal that keeps the weather, the song and your mood with every entry. Write, look back, and send letters to your future self." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://www.echo-entries.com/" />
     <meta property="og:site_name" content="Echo" />
-    <meta property="og:image" content="https://www.echo-entries.com/og-image.png" />
+    <meta property="og:image" content="https://www.echo-entries.com/share-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Echo — your personal journal" />
+    <meta property="og:image:alt" content="Echo, a journaling experience, over a rainy sky" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Echo" />
-    <meta name="twitter:description" content="Your personal journal for capturing moments, moods, and memories" />
-    <meta name="twitter:image" content="https://www.echo-entries.com/og-image.png" />
-    <meta name="twitter:image:alt" content="Echo — your personal journal" />
+    <meta name="twitter:title" content="Echo | A journaling experience" />
+    <meta name="twitter:description" content="Echo is an online journal that keeps the weather, the song and your mood with every entry. Write, look back, and send letters to your future self." />
+    <meta name="twitter:image" content="https://www.echo-entries.com/share-card.png" />
+    <meta name="twitter:image:alt" content="Echo, a journaling experience, over a rainy sky" />
 
     <meta name="google-site-verification" content="3kMJJTsquAphGetNLUrF6ix9GaYLs5vVhhqlZv7QVxM" />
-    <link rel="icon" href="/favicon.png" type="image/png" />
+    <!-- Search engines take the site's name, and the other names people look it up by, from here. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Echo",
+        "alternateName": ["Echo Entries", "Echo Journal", "Eternal Entries", "echo-entries.com"],
+        "url": "https://www.echo-entries.com/"
+      }
+    </script>
+
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon.png" type="image/png" sizes="96x96" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="Echo" />
   </head>
 
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>Echo</h1>
+      <p>Echo is an online journal that keeps the weather, the song and your mood with every entry. Write, look back, and send letters to your future self.</p>
+      <p>Echo needs JavaScript. Please turn it on in your browser and reload this page.</p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

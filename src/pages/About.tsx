@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, MotionConfig } from 'framer-motion';
 import ashnaPhoto from '@/assets/ashna-jain.png';
@@ -8,6 +8,9 @@ import { useAuth } from '@/contexts/AuthContext';
 
 const About: React.FC = () => {
   const { authState } = useAuth();
+
+  // The link here is at the bottom of the home page, and the scroll position carries over.
+  useEffect(() => window.scrollTo(0, 0), []);
 
   return (
     <MotionConfig reducedMotion="user">

@@ -14,6 +14,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import PasswordRecoveryRedirect from './components/PasswordRecoveryRedirect';
 import SignInReturn from './components/SignInReturn';
 import { AppTheme } from './components/AppTheme';
+import { PageMeta } from './components/PageMeta';
 import ProtectedRoute from './components/ProtectedRoute';
 import Index from './pages/Index';
 import { useVisitLogger } from './hooks/useVisitLogger';
@@ -48,6 +49,7 @@ const App = () => (
       <TooltipProvider>
         <AuthProvider>
           <BrowserRouter>
+            <PageMeta />
             <AppTheme>
               <VisitLogger>
                 <JournalProvider>
