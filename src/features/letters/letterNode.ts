@@ -1,6 +1,17 @@
-import { Node, mergeAttributes } from '@tiptap/core';
+import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import LetterNodeView from './LetterNodeView';
+
+/** Whether the next Backspace (-1) or Delete (1) would erase a letter's only copy. One already sent, or empty, loses nothing. */
+function wouldEraseWords({ state }: Editor, direction: -1 | 1): boolean {
+  const { empty, $from } = state.selection;
+  if (!empty || !$from.parent.isTextblock) return false;
+  if ($from.parentOffset !== (direction === -1 ? 0 : $from.parent.content.size)) return false;
+  const neighbor = direction === -1
+    ? state.doc.resolve($from.before()).nodeBefore
+    : state.doc.resolve($from.after()).nodeAfter;
+  return neighbor?.type.name === FutureLetterNode.name && Boolean(neighbor.attrs.message);
+}
 
 /**
  * A letter to your future self, written inside an entry (the envelope button in
@@ -17,8 +28,11 @@ export const FutureLetterNode = Node.create({
   name: 'futureLetter',
   group: 'block',
   atom: true,
-  selectable: true,
+  // A tap would select the whole letter, and the next key would replace it.
+  selectable: false,
   draggable: false,
+  // Before the editor's own Backspace.
+  priority: 1000,
 
   addAttributes() {
     return {
@@ -84,7 +98,20 @@ export const FutureLetterNode = Node.create({
     ];
   },
 
+  // A written letter is removed with its own button, not by one Backspace too many.
+  addKeyboardShortcuts() {
+    const keepLetter = (direction: -1 | 1) => () => wouldEraseWords(this.editor, direction);
+    return {
+      Backspace: keepLetter(-1),
+      'Mod-Backspace': keepLetter(-1),
+      'Shift-Backspace': keepLetter(-1),
+      Delete: keepLetter(1),
+      'Mod-Delete': keepLetter(1),
+    };
+  },
+
   addNodeView() {
-    return ReactNodeViewRenderer(LetterNodeView);
+    // Taps and keys inside a letter are the letter's own.
+    return ReactNodeViewRenderer(LetterNodeView, { stopEvent: () => true });
   },
 });

@@ -301,7 +301,8 @@
   }
 
   .letter-pocket {
-    @apply relative;
+    @apply relative rounded-b-[4px] border border-t-0;
+    border-color: hsl(var(--muted-foreground) / 0.45);
     margin-top: calc(-1 * var(--pocket-dip));
     padding-top: var(--pocket-dip);
   }
@@ -317,9 +318,8 @@
   .letter-open-flap,
   .letter-pocket-edge {
     @apply absolute overflow-visible;
-    /* A line is drawn half to each side, so this meets the border below. */
-    left: 0.5px;
-    width: calc(100% - 1px);
+    left: 0;
+    width: 100%;
     stroke: hsl(var(--muted-foreground) / 0.45);
     stroke-width: 1;
     stroke-linejoin: round;
@@ -337,9 +337,8 @@
   }
 
   .letter-pocket-front {
-    @apply relative z-[2] rounded-b-[4px] border border-t-0 px-5 pb-4;
+    @apply relative z-[2] rounded-b-[3px] px-5 pb-4;
     padding-top: 0.625rem;
-    border-color: hsl(var(--muted-foreground) / 0.45);
     background: hsl(var(--background));
   }
 

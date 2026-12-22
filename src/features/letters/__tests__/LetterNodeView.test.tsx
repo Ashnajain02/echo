@@ -51,3 +51,14 @@ it("can't be changed while the entry is being saved", async () => {
   fireEvent.click(edit);
   expect(editor.getHTML()).toContain('data-sealed="true"');
 });
+
+it('is not selected by a tap, and keeps the cursor in the letter', async () => {
+  const editor = openEditor(UNSEALED);
+  const textarea = await screen.findByLabelText('A letter to your future self');
+  textarea.focus();
+  // `false` means the tap was stopped from moving the cursor.
+  expect(fireEvent.mouseDown(screen.getByText('Seal and deliver in'))).toBe(false);
+  expect(fireEvent.mouseDown(screen.getByText('1 month'))).toBe(false);
+  expect(document.activeElement).toBe(textarea);
+  expect(editor.state.selection.toJSON().type).not.toBe('node');
+});
