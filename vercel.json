@@ -1,5 +1,6 @@
 {
   "redirects": [
+    { "source": "/og-image.png", "destination": "/share-card.png", "permanent": true },
     {
       "source": "/(.*)",
       "has": [{ "type": "host", "value": "eternal-entries.vercel.app" }],

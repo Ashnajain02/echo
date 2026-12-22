@@ -1,4 +1,4 @@
-# Eternal Entries
+# Echo
 
 A private journaling app that captures the full context of a moment — your words, the weather, the song you were listening to, your mood — and encrypts what you write in the browser before saving it.
 
