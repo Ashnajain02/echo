@@ -30,7 +30,7 @@ export const LetterInEnvelope: React.FC<LetterInEnvelopeProps> = ({ scene, writt
       </svg>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="letter-pocket-edge">
         <path d="M0 0L50 92L100 0V101H0Z" stroke="none" />
-        <path d="M0 101V0L50 92L100 0V101" fill="none" vectorEffect="non-scaling-stroke" />
+        <path d="M0 0L50 92L100 0" fill="none" vectorEffect="non-scaling-stroke" />
       </svg>
       <div className="letter-pocket-front">{front}</div>
     </div>

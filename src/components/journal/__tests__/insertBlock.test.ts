@@ -1,12 +1,15 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
+import { FutureLetterNode } from '@/features/letters/letterNode';
 import { insertBlock } from '@/components/journal/insertBlock';
+
+vi.mock('@/integrations/supabase/client', () => import('@/test/fakeSupabase'));
 
 let editor: Editor;
 const editorWith = (content: string, cursor: number) => {
-  editor = new Editor({ extensions: [StarterKit, Image], content });
+  editor = new Editor({ extensions: [StarterKit, Image, FutureLetterNode], content });
   editor.commands.setTextSelection(cursor);
   return editor;
 };
@@ -49,4 +52,43 @@ it('works inside a list', () => {
   typeInto('after');
   expect(editor.getHTML()).toContain('<img src="a.png"><p>after</p>');
   expect(editor.getHTML()).toContain('item');
+});
+
+describe('a letter', () => {
+  const WRITTEN = '<div data-future-letter="true" data-sealed="false" data-message="hello"></div>';
+  const press = (key: string) => {
+    const event = new KeyboardEvent('keydown', { key });
+    return editor.view.someProp('handleKeyDown', (handle) => handle(editor.view, event)) ?? false;
+  };
+
+  it('is kept when typing goes on after it', () => {
+    editorWith('<p></p>', 1);
+    insertBlock(editor, 'futureLetter', { message: 'hello' });
+    typeInto('after');
+    expect(editor.getHTML()).toMatch(/data-message="hello".*<p>after<\/p>$/);
+  });
+
+  it.each([
+    ['Backspace', `${WRITTEN}<p></p>`, 2],
+    ['Backspace', `${WRITTEN}<p>after</p>`, 2],
+    ['Delete', `<p>before</p>${WRITTEN}`, 7],
+  ])('is not erased by %s beside it in %s', (key, content, cursor) => {
+    editorWith(content, cursor);
+    press(key);
+    press(key);
+    typeInto('x');
+    expect(editor.getHTML()).toContain('data-message="hello"');
+  });
+
+  it('can be erased once it has been sent', () => {
+    editorWith('<div data-future-letter="true" data-sealed="true" data-letter-id="a"></div><p></p>', 2);
+    press('Backspace');
+    expect(editor.getHTML()).not.toContain('data-future-letter');
+  });
+
+  it('leaves Backspace alone everywhere else', () => {
+    editorWith(`${WRITTEN}<p>one</p><p>two</p>`, 7);
+    press('Backspace');
+    expect(editor.getHTML()).toContain('<p>onetwo</p>');
+  });
 });

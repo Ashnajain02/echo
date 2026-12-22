@@ -56,7 +56,7 @@ const LandingOpening: React.FC = () => {
         >
           <FloatingName />
           <p className="mb-9 mt-5 max-w-[21rem] text-balance text-lg leading-relaxed md:max-w-md md:text-xl md:leading-relaxed">
-            A journal that remembers the weather, the song and how you felt.
+            a journaling experience
           </p>
           <StartWriting />
         </motion.section>

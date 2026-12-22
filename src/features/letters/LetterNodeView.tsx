@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { NodeViewWrapper, NodeViewProps } from '@tiptap/react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -48,8 +48,26 @@ const LetterNodeView: React.FC<NodeViewProps> = ({ editor, node, updateAttribute
     return () => clearTimeout(timer);
   }, [startsEmpty]);
 
+  const sealedRef = useRef<HTMLDivElement>(null);
+  // A phone's keyboard would otherwise cover the delivery choices. Not while
+  // editing earlier words, which would then be scrolled away from.
+  const choicesRef = useRef<HTMLDivElement>(null);
+  const showChoices = useCallback(() => requestAnimationFrame(() => {
+    const textarea = textareaRef.current;
+    if (!textarea || document.activeElement !== textarea) return;
+    if (textarea.selectionStart === textarea.value.length) choicesRef.current?.scrollIntoView({ block: 'nearest' });
+  }), []);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', showChoices);
+    return () => viewport?.removeEventListener('resize', showChoices);
+  }, [showChoices]);
+
   const returnToEntry = () => afterRender(() => {
-    if (!editor.isDestroyed) editor.view.focus();
+    if (editor.isDestroyed) return;
+    editor.view.focus();
+    // Sealed, a letter is much shorter, which can leave it above the screen.
+    sealedRef.current?.scrollIntoView({ block: 'nearest' });
   });
 
   // The editor is locked while the entry is being saved, and a change made then
@@ -83,6 +101,17 @@ const LetterNodeView: React.FC<NodeViewProps> = ({ editor, node, updateAttribute
     returnToEntry();
   };
 
+  /**
+   * Tapping anywhere but the words would move the cursor to the entry, and on a
+   * phone also move the page, so a button could slip away from under a finger.
+   */
+  const keepWriting = (e: React.MouseEvent) => {
+    const target = e.target as Element;
+    if (target === textareaRef.current) return;
+    e.preventDefault();
+    if (target.closest('.letter-note')) textareaRef.current?.focus();
+  };
+
   if (isSent) {
     return (
       <NodeViewWrapper className="my-5" contentEditable={false}>
@@ -98,14 +127,16 @@ const LetterNodeView: React.FC<NodeViewProps> = ({ editor, node, updateAttribute
   if (sealed) {
     return (
       <NodeViewWrapper className="my-5" contentEditable={false}>
-        <LetterRow
-          title="A letter to your future self"
-          scene={scene}
-          detail={`Arrives in ${delayLabel(deliverIn)}`}
-          action="Edit"
-          onClick={unseal}
-          startsOpen={wasJustSealed}
-        />
+        <div ref={sealedRef} className="scroll-my-10">
+          <LetterRow
+            title="A letter to your future self"
+            scene={scene}
+            detail={`Arrives in ${delayLabel(deliverIn)}`}
+            action="Edit"
+            onClick={unseal}
+            startsOpen={wasJustSealed}
+          />
+        </div>
       </NodeViewWrapper>
     );
   }
@@ -115,12 +146,13 @@ const LetterNodeView: React.FC<NodeViewProps> = ({ editor, node, updateAttribute
       className="my-6 animate-in fade-in duration-500"
       contentEditable={false}
       data-unsealed-letter={isBlank ? undefined : ''}
+      onMouseDown={keepWriting}
     >
       <LetterInEnvelope
         scene={scene}
         writtenAt={writtenAt}
         front={
-          <div role="group" aria-label="Seal and deliver in">
+          <div ref={choicesRef} role="group" aria-label="Seal and deliver in" className="scroll-mb-7">
             <div className="flex items-center justify-between text-sm text-muted-foreground">
               Seal and deliver in
               <Button type="button" variant="ghost" size="icon" onClick={remove} aria-label="Remove this letter" className="-mr-3">
@@ -134,7 +166,8 @@ const LetterNodeView: React.FC<NodeViewProps> = ({ editor, node, updateAttribute
                   type="button"
                   disabled={isBlank}
                   onClick={() => seal(value)}
-                  className="min-h-9 rounded-full border border-input px-2 text-sm text-muted-foreground transition-colors enabled:hover:border-primary enabled:hover:bg-primary enabled:hover:text-primary-foreground disabled:opacity-50 sm:px-3"
+                  // The touch area reaches past the outline.
+                  className="relative min-h-9 after:absolute after:-inset-x-[3px] after:-bottom-2 after:-top-1 rounded-full border border-input px-2 text-sm text-muted-foreground transition-colors enabled:hover:border-primary enabled:hover:bg-primary enabled:hover:text-primary-foreground disabled:opacity-50 sm:px-3"
                 >
                   {label}
                 </button>
@@ -151,7 +184,9 @@ const LetterNodeView: React.FC<NodeViewProps> = ({ editor, node, updateAttribute
             setDraft(e.target.value);
             // Kept in the document so an unsealed letter survives auto-save.
             updateAttributes({ message: e.target.value });
+            showChoices();
           }}
+          onFocus={showChoices}
           onKeyDown={(e) => {
             if (!draft && (e.key === 'Backspace' || e.key === 'Escape')) {
               e.preventDefault();
@@ -161,7 +196,7 @@ const LetterNodeView: React.FC<NodeViewProps> = ({ editor, node, updateAttribute
           aria-label="A letter to your future self"
           placeholder="I hope you..."
           maxLength={MAX_LETTER_LENGTH}
-          className="min-h-[5.1rem]"
+          className="min-h-[3.5rem] sm:min-h-[5.1rem]"
         />
       </LetterInEnvelope>
     </NodeViewWrapper>
