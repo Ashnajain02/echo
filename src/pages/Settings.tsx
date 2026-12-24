@@ -3,6 +3,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import Layout from '@/components/Layout';
 import { Button } from '@/components/ui/button';
 import { ReadingSettings } from '@/components/settings/ReadingSettings';
+import { SoundSettings } from '@/components/settings/SoundSettings';
 import { AccountSettings } from '@/components/settings/AccountSettings';
 import { EmailSettings } from '@/components/settings/EmailSettings';
 import { logger } from '@/lib/logger';
@@ -29,6 +30,7 @@ const Settings: React.FC = () => {
       <div className="page">
         <h1 className="page-title">Settings</h1>
         <ReadingSettings />
+        <SoundSettings />
         <EmailSettings />
         <AccountSettings user={authState.user} />
         <Button variant="outline" className="mt-8" onClick={handleSignOut}>
