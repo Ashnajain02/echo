@@ -8,7 +8,7 @@ import MusicWaveformShowcase from './MusicWaveformShowcase';
 import OnThisDayShowcase from './OnThisDayShowcase';
 import StartWriting from './StartWriting';
 
-const CONTACT_EMAIL = 'ashnajain02@gmail.com';
+const CONTACT_EMAIL = 'hello@notification.echo-entries.com';
 
 const LandingPage: React.FC = () => (
   <DemoModeProvider>
