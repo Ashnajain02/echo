@@ -27,7 +27,6 @@ const Memories = lazy(() => import('./pages/Memories'));
 const Auth = lazy(() => import('./pages/Auth'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Habits = lazy(() => import('./pages/Habits'));
-const About = lazy(() => import('./pages/About'));
 const Unsubscribe = lazy(() => import('./pages/Unsubscribe'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
@@ -65,7 +64,6 @@ const App = () => (
                           <Suspense fallback={<RouteFallback />}>
                             <Routes>
                               <Route path="/auth" element={<Auth />} />
-                              <Route path="/about" element={<About />} />
                               <Route path="/unsubscribe" element={<Unsubscribe />} />
                               <Route path="/" element={<Index />} />
                               <Route

@@ -16,7 +16,7 @@ export const AppTheme: React.FC<{ children: React.ReactNode }> = ({ children }) 
   // Until the session is restored, keep what index.html chose, so nothing flashes.
   const [startedDark] = useState(() => document.documentElement.classList.contains('dark'));
 
-  const isPublicPage = pathname === '/about' || (!authState.user && pathname !== '/auth');
+  const isPublicPage = !authState.user && pathname !== '/auth';
   const forcedTheme = !isPublicPage ? undefined : authState.loading && startedDark ? 'dark' : 'light';
 
   return (

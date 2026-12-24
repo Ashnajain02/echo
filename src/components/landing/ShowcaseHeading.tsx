@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 interface ShowcaseHeadingProps {
   title: string;
   /** One sentence on what the feature does. */
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 const ShowcaseHeading: React.FC<ShowcaseHeadingProps> = ({ title, children }) => (
@@ -16,7 +16,7 @@ const ShowcaseHeading: React.FC<ShowcaseHeadingProps> = ({ title, children }) =>
     className="text-center"
   >
     <h2 className="page-title md:text-[3.4rem]">{title}</h2>
-    <p className="mx-auto mt-3 max-w-md text-balance text-muted-foreground md:text-lg">{children}</p>
+    {children && <p className="mx-auto mt-3 max-w-md text-balance text-muted-foreground md:text-lg">{children}</p>}
   </motion.div>
 );
 

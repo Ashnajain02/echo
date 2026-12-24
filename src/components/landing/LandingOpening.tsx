@@ -1,9 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { deriveWeatherScene } from '@/components/journal/weather-overlay';
 import { useFullscreenWeather } from '@/contexts/WeatherOverlayContext';
 import { landingEntry } from '@/data/landingEntry';
-import { DEMO_WEATHER } from './demoWeather';
+import { demoScene, type DemoWeather } from './demoWeather';
 import LandingEntry from './LandingEntry';
 import PublicHeader from './PublicHeader';
 import StartWriting from './StartWriting';
@@ -25,20 +24,20 @@ const FloatingName: React.FC = () => (
   </h1>
 );
 
+interface LandingOpeningProps {
+  demoWeather: DemoWeather;
+  onWeatherChange: (weather: DemoWeather) => void;
+}
+
 /** The first screen and the sample entry under it, with the same weather behind both. */
-const LandingOpening: React.FC = () => {
-  const [demoWeather, setDemoWeather] = useState(DEMO_WEATHER[0]);
+const LandingOpening: React.FC<LandingOpeningProps> = ({ demoWeather, onWeatherChange }) => {
   const openingRef = useRef<HTMLDivElement>(null);
   const { setEntry } = useFullscreenWeather();
 
   useEffect(() => {
     const element = openingRef.current;
     if (!element) return;
-    const { description, timestamp } = demoWeather;
-    setEntry(landingEntry.id, {
-      element,
-      weather: deriveWeatherScene({ ...landingEntry.weather, description }, timestamp),
-    });
+    setEntry(landingEntry.id, { element, weather: demoScene(demoWeather) });
   }, [demoWeather, setEntry]);
 
   useEffect(() => () => setEntry(landingEntry.id, null), [setEntry]);
@@ -60,7 +59,7 @@ const LandingOpening: React.FC = () => {
           </p>
           <StartWriting />
         </motion.section>
-        <WeatherPicker value={demoWeather} onChange={setDemoWeather} />
+        <WeatherPicker value={demoWeather} onChange={onWeatherChange} />
       </div>
 
       <LandingEntry demoWeather={demoWeather} />

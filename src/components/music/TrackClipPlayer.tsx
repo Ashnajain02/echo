@@ -1,10 +1,8 @@
-import React, { useEffect, useId, useMemo } from 'react';
-import { toast } from 'sonner';
+import React from 'react';
 import { MusicTrack } from '@/types';
 import { Play, Pause, Music, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useAudioPlayer } from '@/hooks/useAudioPlayer';
-import { useNowPlaying } from '@/contexts/NowPlayingContext';
+import { useTrackClip } from '@/hooks/useTrackClip';
 import { isPlayableTrack } from '@/utils/track';
 import { formatTime } from '@/utils/formatTime';
 
@@ -23,45 +21,13 @@ const TrackClipPlayer: React.FC<TrackClipPlayerProps> = ({
   className,
   onPlayStateChange,
 }) => {
-  const { isPlaying, isLoading, position, error, playClip, pause, clearError } = useAudioPlayer();
-  const { registerPlayer, notifyPlaying, notifyStopped } = useNowPlaying();
-  const playerId = useId();
-  const previewUrl = track.uri;
-
+  const { isPlaying, isLoading, isActive, secondsPlayed, toggle } = useTrackClip(track, {
+    clipStartSeconds,
+    clipEndSeconds,
+    onPlayStateChange,
+  });
   const isPlayable = isPlayableTrack(track);
-
-  useEffect(() => {
-    return registerPlayer(playerId, () => {
-      pause();
-      onPlayStateChange?.(false);
-    });
-  }, [playerId, registerPlayer, pause, onPlayStateChange]);
-
-  useEffect(() => {
-    if (error) {
-      toast.error(error);
-      clearError();
-      notifyStopped(playerId);
-    }
-  }, [error, clearError, notifyStopped, playerId]);
-
-  const clipDuration = clipEndSeconds - clipStartSeconds;
-  const progress = useMemo(() => {
-    if (!isPlaying || position < clipStartSeconds) return 0;
-    return Math.min(((position - clipStartSeconds) / clipDuration) * 100, 100);
-  }, [isPlaying, position, clipStartSeconds, clipDuration]);
-
-  const handleToggle = () => {
-    if (isPlaying || isLoading) {
-      pause();
-      notifyStopped(playerId);
-      onPlayStateChange?.(false);
-    } else {
-      notifyPlaying(playerId);
-      playClip(previewUrl, clipStartSeconds, clipEndSeconds);
-      onPlayStateChange?.(true);
-    }
-  };
+  const progress = (secondsPlayed / (clipEndSeconds - clipStartSeconds)) * 100;
 
   return (
     <div className={cn("flex items-center gap-3.5", className)}>
@@ -98,8 +64,8 @@ const TrackClipPlayer: React.FC<TrackClipPlayerProps> = ({
       {isPlayable && (
         <button
           type="button"
-          onClick={handleToggle}
-          aria-label={`${isPlaying || isLoading ? 'Pause' : 'Play'} ${track.name}`}
+          onClick={toggle}
+          aria-label={`${isActive ? 'Pause' : 'Play'} ${track.name}`}
           className="h-11 w-11 flex items-center justify-center rounded-full border border-input hover:bg-accent transition-colors shrink-0"
         >
           {isLoading ? (

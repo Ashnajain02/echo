@@ -149,18 +149,23 @@ export const Stamp: React.FC<StampProps> = ({ scene, className }) => {
   );
 };
 
-/** The stamp, and a postmark over its edge with the day the letter was written. */
+/** The ink over a stamp's edge, with the day the letter was written. */
+export const Postmark: React.FC<{ writtenAt: string | number }> = ({ writtenAt }) => (
+  <svg viewBox="0 0 112 58" aria-hidden="true" className="letter-postmark">
+    <circle cx="29" cy="29" r="27" />
+    <circle cx="29" cy="29" r="21.5" strokeWidth=".6" />
+    <g fill="currentColor" stroke="none" textAnchor="middle" className="font-body">
+      <text x="29" y="28.5" fontSize="10.5" fontWeight="500">{formatShortDateNoYear(writtenAt)}</text>
+      <text x="29" y="40" fontSize="9.5">{formatEntryYear(writtenAt)}</text>
+    </g>
+    <path d="M59 16q7-5 14 0t14 0 14 0M60 25q7-5 14 0t14 0 14 0M60 34q7-5 14 0t14 0 14 0M59 43q7-5 14 0t14 0 14 0" />
+  </svg>
+);
+
+/** The stamp with its postmark. */
 export const Postage: React.FC<StampProps & { writtenAt: string | number }> = ({ scene, writtenAt }) => (
   <div role="img" aria-label={`Written ${formatEntryDateWithYear(writtenAt)}`} className="letter-postage">
     <Stamp scene={scene} className="w-11 rotate-3" />
-    <svg viewBox="0 0 112 58" aria-hidden="true" className="letter-postmark">
-      <circle cx="29" cy="29" r="27" />
-      <circle cx="29" cy="29" r="21.5" strokeWidth=".6" />
-      <g fill="currentColor" stroke="none" textAnchor="middle" className="font-body">
-        <text x="29" y="28.5" fontSize="10.5" fontWeight="500">{formatShortDateNoYear(writtenAt)}</text>
-        <text x="29" y="40" fontSize="9.5">{formatEntryYear(writtenAt)}</text>
-      </g>
-      <path d="M59 16q7-5 14 0t14 0 14 0M60 25q7-5 14 0t14 0 14 0M60 34q7-5 14 0t14 0 14 0M59 43q7-5 14 0t14 0 14 0" />
-    </svg>
+    <Postmark writtenAt={writtenAt} />
   </div>
 );
