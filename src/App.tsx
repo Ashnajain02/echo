@@ -12,6 +12,7 @@ import { NowPlayingProvider } from './contexts/NowPlayingContext';
 import { WeatherOverlayProvider } from './contexts/WeatherOverlayContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import PasswordRecoveryRedirect from './components/PasswordRecoveryRedirect';
+import ClickSounds from './components/ClickSounds';
 import SignInReturn from './components/SignInReturn';
 import { AppTheme } from './components/AppTheme';
 import { PageMeta } from './components/PageMeta';
@@ -58,6 +59,7 @@ const App = () => (
                       <WeatherOverlayProvider>
                         <Toaster />
                         <Sonner />
+                        <ClickSounds />
                         <SignInReturn />
                         <PasswordRecoveryRedirect />
                         <ErrorBoundary scope="Routes">
