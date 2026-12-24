@@ -1,7 +1,8 @@
 {
   "redirects": [
     { "source": "/about", "destination": "/", "permanent": true },
-    { "source": "/og-image.png", "destination": "/share-card.png", "permanent": true },
+    { "source": "/og-image.png", "destination": "/share-card-sunset.png", "permanent": true },
+    { "source": "/share-card.png", "destination": "/share-card-sunset.png", "permanent": true },
     {
       "source": "/(.*)",
       "has": [{ "type": "host", "value": "eternal-entries.vercel.app" }],
