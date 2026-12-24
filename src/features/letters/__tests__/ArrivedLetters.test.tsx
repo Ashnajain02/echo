@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { db, resetFake } from '@/test/fakeSupabase';
 import { encryptText } from '@/utils/encryption';
 import ArrivedLetters from '../ArrivedLetters';
-import { useEntryLetters } from '../useLetters';
+import { useEntryLetters, useForgetEntryLetters } from '../useLetters';
 import { clearReplyDrafts } from '../useReplyDrafts';
 
 const journal = vi.hoisted(() => ({ entries: [] as { id: string }[] }));
@@ -86,4 +86,26 @@ it('offers to go to the entry only while there is one', async () => {
   fireEvent.click((await unopened())[0]);
   await replyBox();
   expect(screen.queryByText(/Go to the day/)).toBeNull();
+});
+
+it("takes a deleted entry's letters away, opened or not", async () => {
+  journal.entries = [{ id: 'e1' }, { id: 'e2' }];
+  db.future_letters = [await arrived('A'), await arrived('B'), { ...await arrived('C'), source_entry_id: 'e2' }];
+  const DeleteEntry = () => {
+    const forgetEntryLetters = useForgetEntryLetters();
+    const [, rerender] = useState(0);
+    const deleteEntry = () => {
+      journal.entries = [{ id: 'e2' }];
+      forgetEntryLetters('e1');
+      rerender(1);
+    };
+    return <><ArrivedLetters /><button onClick={deleteEntry}>Delete entry</button></>;
+  };
+  renderPage(<DeleteEntry />);
+  fireEvent.click((await unopened())[0]);
+  await replyBox();
+  expect(await unopened()).toHaveLength(2);
+  fireEvent.click(screen.getByText('Delete entry'));
+  await waitFor(() => expect(screen.queryAllByRole('button', { name: /Open/ })).toHaveLength(1));
+  expect(screen.queryByLabelText('Write back')).toBeNull();
 });

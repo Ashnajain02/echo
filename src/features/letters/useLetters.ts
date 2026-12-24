@@ -182,6 +182,18 @@ export function useEntryLetters(entryId: string | undefined) {
   return { letters, openLetter, saveReply };
 }
 
+/** Takes a deleted entry's letters off the screen. The database deletes them along with the entry. */
+export function useForgetEntryLetters() {
+  const userId = useAuth().authState.user?.id;
+  const queryClient = useQueryClient();
+  return useCallback((entryId: string) => {
+    for (const queryKey of [dueKey(userId), attachedKey(userId)]) {
+      queryClient.setQueryData<FutureLetter[]>(queryKey, (letters) =>
+        letters?.filter((letter) => letter.sourceEntryId !== entryId));
+    }
+  }, [queryClient, userId]);
+}
+
 /** One letter from an entry, or undefined until it's loaded. */
 export function useLetter(letterId: string | null): FutureLetter | undefined {
   const userId = useAuth().authState.user?.id;
@@ -211,7 +223,7 @@ export function useHasArrived(deliverAt: string): boolean {
   return arrivesAt <= Date.now();
 }
 
-/** Opened letters whose entry was deleted, so there's no entry left to show them in. */
+/** Opened letters whose entry was deleted back when that kept its letters. */
 export function useLettersWithoutEntry() {
   const { authState } = useAuth();
   const userId = authState.user?.id;

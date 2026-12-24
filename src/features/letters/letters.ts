@@ -159,7 +159,10 @@ export async function fetchAttachedLetters(userId: string): Promise<FutureLetter
   }
 }
 
-/** Opened letters whose entry was deleted, newest first. No entry shows these. */
+/**
+ * Opened letters whose entry was deleted, newest first. No entry shows these.
+ * Only older ones exist: an entry's letters are now deleted with it.
+ */
 export async function fetchLettersWithoutEntry(userId: string): Promise<FutureLetter[]> {
   const rows = await fetchAllRows((from, to) =>
     supabase

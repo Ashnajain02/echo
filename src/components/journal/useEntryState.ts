@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useJournal } from '@/contexts/JournalContext';
+import { useForgetEntryLetters } from '@/features/letters/useLetters';
 import { useUserPreferences } from '@/hooks/useUserPreferences';
 import type { JournalEntry } from '@/types';
 import { formatTemperature } from '@/utils/temperature';
@@ -121,13 +122,15 @@ export function useEntryState({ entry, isPreview, initialWeatherEnabled }: UseEn
   );
 
   // Wire write operations to JournalContext.
+  const forgetEntryLetters = useForgetEntryLetters();
   const handleDelete = useCallback(async () => {
     // Nothing left to save for an entry that's being deleted.
     pendingContentRef.current = null;
     await deleteEntry(entry.id);
+    forgetEntryLetters(entry.id);
     trackEvent('entry_deleted');
     if (userId) void removeUnusedImages(entry, userId);
-  }, [deleteEntry, entry, userId]);
+  }, [deleteEntry, forgetEntryLetters, entry, userId]);
   const handleAddComment = useCallback(
     (content: string) => addCommentToEntry(entry.id, content),
     [addCommentToEntry, entry.id],
