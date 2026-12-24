@@ -1,8 +1,7 @@
 import type { EmailContent } from "./emailContent.ts";
 
+// Replies come back here too, to its inbox in Resend.
 const FROM = "Echo <hello@notification.echo-entries.com>";
-// The sending address can't receive email.
-const REPLY_TO = "ashnajain02@gmail.com";
 const TIMEOUT_MS = 10_000;
 
 /**
@@ -35,7 +34,6 @@ export async function sendEmail(
       body: JSON.stringify({
         from: FROM,
         to: [to],
-        reply_to: REPLY_TO,
         subject,
         html,
         text,
