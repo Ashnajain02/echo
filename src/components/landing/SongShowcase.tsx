@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Loader2, Pause, Play } from 'lucide-react';
 import { landingSong, SONG_MESSAGE } from '@/data/landingSong';
 import { useTrackClip } from '@/hooks/useTrackClip';
@@ -54,8 +54,6 @@ const Memory: React.FC<{ remembered: number }> = ({ remembered }) => {
 const SongShowcase: React.FC = () => {
   const sectionRef = useRef<HTMLDivElement>(null);
   const song = useTrackClip(landingSong);
-  const [hasPlayed, setHasPlayed] = useState(false);
-  if (song.isPlaying && !hasPlayed) setHasPlayed(true);
 
   // The song stays in its section: it stops once that has left the screen.
   const stopRef = useRef(song.stop);
@@ -79,7 +77,7 @@ const SongShowcase: React.FC = () => {
             <ShowcaseHeading title="One song and you’re back." />
             <div className="mb-8 mt-6 flex flex-col items-center">
               <div className="mb-2">
-                <TryItHint isHidden={song.isActive || hasPlayed}>press play</TryItHint>
+                <TryItHint isHidden={song.isActive}>press play</TryItHint>
               </div>
               <Cover song={song} />
               <p className="mt-3 text-sm font-medium">{landingSong.name}</p>
