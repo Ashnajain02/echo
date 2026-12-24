@@ -16,6 +16,7 @@ const PAGES: Record<string, { title: string; description?: string }> = {
   '/memories': { title: 'Memories | Echo' },
   '/habits': { title: 'Habits | Echo' },
   '/settings': { title: 'Settings | Echo' },
+  '/unsubscribe': { title: 'Turn off emails | Echo' },
 };
 
 function setHeadTag(tag: 'meta' | 'link', name: string, value: string | null) {

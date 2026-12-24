@@ -255,6 +255,9 @@ export type Database = {
           created_at: string
           disable_song_blur: boolean
           disable_weather_effects: boolean
+          email_letters: boolean
+          email_token: string
+          email_year_ago: boolean
           first_name: string | null
           id: string
           last_name: string | null
@@ -272,6 +275,9 @@ export type Database = {
           created_at?: string
           disable_song_blur?: boolean
           disable_weather_effects?: boolean
+          email_letters?: boolean
+          email_token?: string
+          email_year_ago?: boolean
           first_name?: string | null
           id: string
           last_name?: string | null
@@ -289,6 +295,9 @@ export type Database = {
           created_at?: string
           disable_song_blur?: boolean
           disable_weather_effects?: boolean
+          email_letters?: boolean
+          email_token?: string
+          email_year_ago?: boolean
           first_name?: string | null
           id?: string
           last_name?: string | null

@@ -17,3 +17,9 @@ verify_jwt = false
 
 [functions.journal-info]
 verify_jwt = false
+
+[functions.send-emails]
+verify_jwt = false
+
+[functions.unsubscribe]
+verify_jwt = false
