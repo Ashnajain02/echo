@@ -10,9 +10,9 @@ const robots = () => document.querySelector('meta[name="robots"]')?.getAttribute
 afterEach(cleanup);
 
 it('names the page and gives its one real address', () => {
-  visit('/about/');
-  expect(document.title).toBe('The story behind Echo');
-  expect(canonical()).toBe('https://www.echo-entries.com/about');
+  visit('/auth/');
+  expect(document.title).toBe('Sign in | Echo');
+  expect(canonical()).toBe('https://www.echo-entries.com/auth');
 });
 
 it('keeps an address that does not exist out of search results', () => {

@@ -33,7 +33,7 @@
         var theme = localStorage.getItem('echo:theme') || 'system';
         var evening = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
         var signedIn = Object.keys(localStorage).some(function (key) { return /^sb-.+-auth-token$/.test(key); });
-        var isDark = evening && location.pathname !== '/about' && (signedIn || location.pathname === '/auth');
+        var isDark = evening && (signedIn || location.pathname === '/auth');
         document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
         if (isDark) document.documentElement.classList.add('dark');
       } catch (e) {}

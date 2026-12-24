@@ -2,16 +2,11 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
 const SITE_URL = 'https://www.echo-entries.com';
-// The home page's title and description are the ones in index.html.
+// The home page's title is the one in index.html.
 const HOME_TITLE = document.title;
-const HOME_DESCRIPTION = document.querySelector<HTMLMetaElement>('meta[name="description"]')?.content ?? '';
 
-const PAGES: Record<string, { title: string; description?: string }> = {
+const PAGES: Record<string, { title: string }> = {
   '/': { title: HOME_TITLE },
-  '/about': {
-    title: 'The story behind Echo',
-    description: 'Why Ashna Jain made Echo, a journal that keeps the music, mood and weather alongside your words.',
-  },
   '/auth': { title: 'Sign in | Echo' },
   '/memories': { title: 'Memories | Echo' },
   '/habits': { title: 'Habits | Echo' },
@@ -39,7 +34,6 @@ export const PageMeta: React.FC = () => {
     const path = pathname.replace(/(.)\/+$/, '$1');
     const page = PAGES[path];
     document.title = page?.title ?? 'Page not found | Echo';
-    setHeadTag('meta', 'description', page?.description ?? HOME_DESCRIPTION);
     // Every address answers with the same file, so search engines need telling
     // which ones are real pages.
     setHeadTag('link', 'canonical', page ? SITE_URL + path : null);
