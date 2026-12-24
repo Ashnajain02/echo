@@ -160,25 +160,6 @@ export async function fetchAttachedLetters(userId: string): Promise<FutureLetter
 }
 
 /**
- * Opened letters whose entry was deleted, newest first. No entry shows these.
- * Only older ones exist: an entry's letters are now deleted with it.
- */
-export async function fetchLettersWithoutEntry(userId: string): Promise<FutureLetter[]> {
-  const rows = await fetchAllRows((from, to) =>
-    supabase
-      .from('future_letters')
-      .select('*')
-      .eq('user_id', userId)
-      .is('source_entry_id', null)
-      .not('opened_at', 'is', null)
-      .order('opened_at', { ascending: false })
-      .order('id')
-      .range(from, to),
-  );
-  return decryptRows(rows, userId);
-}
-
-/**
  * Writes throw too — the callers apply the change optimistically and need to
  * know to roll back. `user_id` is matched alongside `id` so a mismatched
  * write is an explicit no-op rather than relying on RLS alone.

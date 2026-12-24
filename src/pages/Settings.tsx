@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { ReadingSettings } from '@/components/settings/ReadingSettings';
 import { AccountSettings } from '@/components/settings/AccountSettings';
 import { EmailSettings } from '@/components/settings/EmailSettings';
-import { LettersSettings } from '@/components/settings/LettersSettings';
 import { logger } from '@/lib/logger';
 
 const Settings: React.FC = () => {
@@ -32,7 +31,6 @@ const Settings: React.FC = () => {
         <ReadingSettings />
         <EmailSettings />
         <AccountSettings user={authState.user} />
-        <LettersSettings />
         <Button variant="outline" className="mt-8" onClick={handleSignOut}>
           Sign out
         </Button>
