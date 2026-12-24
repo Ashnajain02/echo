@@ -9,12 +9,14 @@ export interface UserPreferences {
   temperature_unit: TemperatureUnit | null;
   disable_song_blur: boolean;
   disable_weather_effects: boolean;
+  email_letters: boolean;
+  email_year_ago: boolean;
 }
 
 const preferencesKey = (userId: string | undefined) => ['user-preferences', userId] as const;
 
 /**
- * The signed-in user's display settings. They're one row in `profiles`, so
+ * The signed-in user's display and email settings. They're one row in `profiles`, so
  * there is one cached copy that every entry and settings card reads.
  */
 export function useUserPreferences() {
@@ -28,7 +30,7 @@ export function useUserPreferences() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('profiles')
-        .select('temperature_unit, disable_song_blur, disable_weather_effects')
+        .select('temperature_unit, disable_song_blur, disable_weather_effects, email_letters, email_year_ago')
         .eq('id', userId!)
         .single();
       if (error) {

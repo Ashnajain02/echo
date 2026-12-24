@@ -28,6 +28,7 @@ const Auth = lazy(() => import('./pages/Auth'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Habits = lazy(() => import('./pages/Habits'));
 const About = lazy(() => import('./pages/About'));
+const Unsubscribe = lazy(() => import('./pages/Unsubscribe'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 const queryClient = new QueryClient();
@@ -65,6 +66,7 @@ const App = () => (
                             <Routes>
                               <Route path="/auth" element={<Auth />} />
                               <Route path="/about" element={<About />} />
+                              <Route path="/unsubscribe" element={<Unsubscribe />} />
                               <Route path="/" element={<Index />} />
                               <Route
                                 path="/memories"

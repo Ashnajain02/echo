@@ -282,6 +282,18 @@ npx supabase db push --dry-run  # Should list only migrations you expect
 
 `supabase/manual/` holds one-off scripts that are never applied automatically.
 
+### Emails
+
+`send-emails` runs every hour and sends two emails through Resend, from `hello@notification.echo-entries.com`: one when a letter arrives, and one when there's an entry from a year ago. Each person gets at most one a day, between 8 am and 9 pm where they are, and the letter wins if both are due. The emails never contain anything the person wrote. Each kind can be turned off in Settings or from a link in the email.
+
+To switch it on:
+
+1. Apply the migrations, then deploy the functions, then the app.
+2. Set the secrets `RESEND_API_KEY`, `EMAIL_JOB_SECRET` (any long random value) and `EMAIL_AUDIENCE`.
+3. Run `supabase/manual/schedule_emails.sql` once.
+
+`EMAIL_AUDIENCE` decides who can be emailed: a list of addresses separated by commas, or `everyone`. If it's missing, nobody is. To see both emails, send the function a POST with `{"sample": true}` and the job secret as the bearer token. They go to the addresses in `EMAIL_AUDIENCE`.
+
 ### Sign-in redirects
 
 Google sign-in, sign-up confirmation and password reset return to the site the user started from, but only if Supabase allows that address. Otherwise they go to the Site URL. Under **Authentication → URL Configuration**:
@@ -298,4 +310,5 @@ Copy `.env.example` to `.env.local` to use your own Supabase project. **Without 
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | The app |
 | `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST` | Product analytics; off when the key is missing |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Edge functions; set by Supabase |
+| `RESEND_API_KEY`, `EMAIL_JOB_SECRET`, `EMAIL_AUDIENCE` | `send-emails`; set as Supabase secrets, see [Emails](#emails) |
 | `LOVABLE_API_KEY` | The reflection functions; set as a Supabase secret |
