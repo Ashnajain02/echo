@@ -87,9 +87,9 @@ const EntryActions: React.FC<EntryActionsProps> = ({ onEdit, onDelete }) => {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this entry?</AlertDialogTitle>
             <AlertDialogDescription>
-              This action cannot be undone. This entry will be permanently deleted.
-              Any letters to your future self are kept. They still arrive, and once
-              you've read them they're listed in Settings.
+              This action cannot be undone. This entry will be permanently deleted,
+              along with any letters to your future self written in it, even ones
+              that haven't arrived yet.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

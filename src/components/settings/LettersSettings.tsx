@@ -4,7 +4,7 @@ import { useReplyDrafts } from '@/features/letters/useReplyDrafts';
 import { SettingsGroup } from './SettingsList';
 import { useLettersWithoutEntry } from '@/features/letters/useLetters';
 
-/** Letters you've read whose entry was deleted. Shown only if there are any. */
+/** Letters kept from entries deleted before that also deleted their letters. Shown only if there are any. */
 export const LettersSettings: React.FC = () => {
   const { letters, openLetter, saveReply } = useLettersWithoutEntry();
   const { replyDrafts, onReplyDraftChange } = useReplyDrafts();

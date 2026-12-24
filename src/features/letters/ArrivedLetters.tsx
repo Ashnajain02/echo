@@ -18,8 +18,13 @@ function goToEntry(entryId: string) {
   if (isFar) entry.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease-out' });
 }
 
+interface OpenedLetter extends FutureLetter {
+  /** Whether its entry was there when it was opened. If it no longer is, both were deleted. */
+  hadEntry: boolean;
+}
+
 /** Letters opened at the top of the journal, for coming back to one with an unfinished reply. */
-let lastOpened: FutureLetter[] = [];
+let lastOpened: OpenedLetter[] = [];
 
 /**
  * New letters, at the top of the journal, opened and read right there: nobody is
@@ -37,15 +42,17 @@ const ArrivedLetters: React.FC = () => {
   useEffect(() => { lastOpened = openedHere; }, [openedHere]);
 
   const isOpenedHere = (letter: FutureLetter) => openedHere.some(({ id }) => id === letter.id);
+  const entryOf = (letter: FutureLetter) => entries.find((entry) => entry.id === letter.sourceEntryId);
+  const wasDeleted = (letter: OpenedLetter) => letter.hadEntry && !entryOf(letter);
   const withLatestReply = (letter: FutureLetter): FutureLetter => {
     const { reply, repliedAt } = attachedLetters.find(({ id }) => id === letter.id) ?? {};
     return reply ? { ...letter, reply, repliedAt } : letter;
   };
-  const letters = [...openedHere.map(withLatestReply), ...dueLetters.filter((letter) => !isOpenedHere(letter))]
+  const letters = [...openedHere.filter((letter) => !wasDeleted(letter)).map(withLatestReply), ...dueLetters.filter((letter) => !isOpenedHere(letter))]
     .sort((a, b) => a.deliverAt.localeCompare(b.deliverAt) || a.id.localeCompare(b.id));
 
   const handleOpen = (letter: FutureLetter) => {
-    setOpenedHere((prev) => [...prev, { ...letter, openedAt: Date.now() }]);
+    setOpenedHere((prev) => [...prev, { ...letter, openedAt: Date.now(), hadEntry: !!entryOf(letter) }]);
     void openLetter(letter);
   };
 
@@ -55,7 +62,7 @@ const ArrivedLetters: React.FC = () => {
   };
 
   return letters.map((letter) => {
-    const sourceEntry = entries.find((entry) => entry.id === letter.sourceEntryId);
+    const sourceEntry = entryOf(letter);
     return (
       <LetterCard
         key={letter.id}
