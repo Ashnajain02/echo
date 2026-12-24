@@ -6,7 +6,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   fetchAttachedLetters,
   fetchDueLetters,
-  fetchLettersWithoutEntry,
   markLetterOpened,
   hasUnsealedLetter,
   processPendingFutureLetters,
@@ -221,27 +220,6 @@ export function useHasArrived(deliverAt: string): boolean {
     return () => window.clearTimeout(timer);
   }, [arrivesAt]);
   return arrivesAt <= Date.now();
-}
-
-/** Opened letters whose entry was deleted back when that kept its letters. */
-export function useLettersWithoutEntry() {
-  const { authState } = useAuth();
-  const userId = authState.user?.id;
-  const { openLetter, saveReply } = useLetterMutations(userId);
-  const queryClient = useQueryClient();
-  const queryKey = ['future-letters-without-entry', userId];
-
-  const { data: letters = NO_LETTERS } = useQuery({
-    queryKey,
-    queryFn: () => fetchLettersWithoutEntry(userId as string),
-    enabled: !!userId,
-  });
-
-  const saveReplyAndRefresh = async (letter: FutureLetter, reply: string) => {
-    await saveReply(letter, reply);
-    await queryClient.invalidateQueries({ queryKey });
-  };
-  return { letters, openLetter, saveReply: saveReplyAndRefresh };
 }
 
 /**
