@@ -8,8 +8,9 @@ import React, {
   useState,
 } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { WeatherOverlay, weatherSceneKey } from '@/components/journal/weather-overlay';
-import type { WeatherScene } from '@/components/journal/weather-overlay';
+import { useTheme } from 'next-themes';
+import { WeatherOverlay, isNightPage, weatherSceneKey } from '@/components/journal/weather-overlay';
+import type { Palette, WeatherScene } from '@/components/journal/weather-overlay';
 
 /**
  * Fullscreen weather overlay portal.
@@ -50,6 +51,28 @@ function sameWeather(a: WeatherScene | null, b: WeatherScene | null) {
   return weatherSceneKey(a) === weatherSceneKey(b);
 }
 
+const NIGHT_PAGE_CLASS = 'night-page';
+const COLORS_CHANGING_CLASS = 'colors-changing';
+// A little longer than the overlay's own fade, so the colors finish with it.
+const COLOR_CHANGE_MS = 900;
+
+/** Turns the page's colors to night, fading them with the sky. */
+function useNightPageColors(nightPage: boolean) {
+  useEffect(() => {
+    const root = document.documentElement;
+    if (root.classList.contains(NIGHT_PAGE_CLASS) === nightPage) return;
+    root.classList.add(COLORS_CHANGING_CLASS);
+    root.classList.toggle(NIGHT_PAGE_CLASS, nightPage);
+    const timer = window.setTimeout(() => root.classList.remove(COLORS_CHANGING_CLASS), COLOR_CHANGE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      root.classList.remove(COLORS_CHANGING_CLASS);
+    };
+  }, [nightPage]);
+
+  useEffect(() => () => document.documentElement.classList.remove(NIGHT_PAGE_CLASS), []);
+}
+
 function visibleArea(rect: DOMRect): number {
   const vh = window.innerHeight;
   const vw = window.innerWidth;
@@ -63,6 +86,10 @@ export const WeatherOverlayProvider: React.FC<{ children: React.ReactNode }> = (
   const [focused, setFocused] = useState<WeatherScene | null>(null);
 
   const registryRef = useRef<Map<string, EntryRegistration>>(new Map());
+
+  const { forcedTheme, resolvedTheme } = useTheme();
+  const palette: Palette = (forcedTheme ?? resolvedTheme) === 'dark' ? 'evening' : 'paper';
+  useNightPageColors(focused !== null && isNightPage(focused, palette));
 
   // Recompute which entry is the most-visible focal entry. Called from the
   // observer callback. Kept stable so it can be safely referenced from a ref.
@@ -130,7 +157,7 @@ export const WeatherOverlayProvider: React.FC<{ children: React.ReactNode }> = (
       */}
       <AnimatePresence>
         {focused && (
-          <WeatherOverlay key={weatherSceneKey(focused)} scene={focused} />
+          <WeatherOverlay key={`${weatherSceneKey(focused)}-${palette}`} scene={focused} palette={palette} />
         )}
       </AnimatePresence>
       {children}

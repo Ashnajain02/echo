@@ -1,5 +1,5 @@
-import { MOON_DAYS } from './types';
-import type { Intensity, TimeOfDay, WeatherCategory, WeatherScene } from './types';
+import { MOON_DAYS, isNightPage } from './types';
+import type { Intensity, NightPageCategory, Palette, TimeOfDay, WeatherCategory, WeatherScene } from './types';
 import {
   Rgb,
   clamp,
@@ -171,11 +171,13 @@ function drawStars(frame: Frame, atReference: number, moon: Moon) {
   ctx.globalAlpha = 1;
 }
 
-const SHOOTING_STAR_EVERY = 16;
+const SHOOTING_STAR_SECONDS = 1.3;
 
-function drawShootingStar({ ctx, w, h, t, span, scale }: Frame) {
-  const slot = Math.floor(t / SHOOTING_STAR_EVERY);
-  const progress = (t - slot * SHOOTING_STAR_EVERY - hash(slot) * 12) / 1.3;
+/** One streak every `every` seconds, at a random moment in each stretch. */
+function drawShootingStar(frame: Frame, every: number) {
+  const { ctx, w, h, t, span, scale } = frame;
+  const slot = Math.floor(t / every);
+  const progress = (t - slot * every - hash(slot) * every * 0.75) / SHOOTING_STAR_SECONDS;
   if (progress <= 0 || progress >= 1) return;
 
   const direction = hash(slot + 0.5) > 0.5 ? 1 : -1;
@@ -201,15 +203,19 @@ function drawShootingStar({ ctx, w, h, t, span, scale }: Frame) {
 
 // --- Clouds and mist ---
 
-const CLOUD_COLORS: Record<TimeOfDay, { lit: Rgb; shaded: Rgb }> = {
+interface CloudColors {
+  lit: Rgb;
+  shaded: Rgb;
+}
+
+const CLOUD_COLORS: Record<TimeOfDay, CloudColors> = {
   sunrise: { lit: [255, 243, 234], shaded: [212, 184, 194] },
   day: { lit: [255, 254, 252], shaded: [190, 198, 211] },
   sunset: { lit: [255, 236, 216], shaded: [214, 182, 178] },
   night: { lit: [222, 227, 239], shaded: [176, 185, 210] },
 };
 
-function drawClouds({ ctx, w, h, t, span }: Frame, time: TimeOfDay) {
-  const { lit, shaded } = CLOUD_COLORS[time];
+function drawClouds({ ctx, w, h, t, span }: Frame, { lit, shaded }: CloudColors) {
   // Far to near: smaller, higher and slower first.
   const clouds = [
     { x: 0.62, y: 0.1, size: 0.55, speed: 5, alpha: 0.85 },
@@ -347,18 +353,29 @@ function drawFlakes(frame: Frame, atReference: number, shaded: Rgb) {
 const rainColor = (time: TimeOfDay): Rgb => (time === 'night' ? [84, 104, 144] : [100, 126, 156]);
 const STORM_SKY: Rgb = [92, 102, 128];
 
-const LIGHTNING_EVERY = 14;
+const LIGHTNING_SECONDS = 1.8;
+// Each flash waits this long into its slot, so time 0 is always calm.
+const LIGHTNING_EARLIEST = 2;
+
+interface Lightning {
+  /** Seconds between flashes. */
+  every: number;
+  /** How many seconds, past the earliest, a flash may start. Keep every ≥ earliest + spread + its length. */
+  spread: number;
+  /** Radius of the bloom, as a share of `span`. */
+  reach: number;
+}
 
 /** Distant lightning: a slow bloom inside the clouds, never a hard flash. */
-function drawLightning(frame: Frame) {
+function drawLightning(frame: Frame, { every, spread, reach }: Lightning) {
   const { w, h, t, span } = frame;
-  const slot = Math.floor(t / LIGHTNING_EVERY);
-  const age = t - slot * LIGHTNING_EVERY - 2 - hash(slot * 1.3) * 8;
-  if (age <= 0 || age >= 1.8) return;
+  const slot = Math.floor(t / every);
+  const age = t - slot * every - LIGHTNING_EARLIEST - hash(slot * 1.3) * spread;
+  if (age <= 0 || age >= LIGHTNING_SECONDS) return;
 
-  const strength = smoothstep(0, 0.12, age) * Math.pow(1 - age / 1.8, 2);
+  const strength = smoothstep(0, 0.12, age) * Math.pow(1 - age / LIGHTNING_SECONDS, 2);
   const x = w * lerp(0.15, 0.85, hash(slot * 2.9));
-  drawGlow(frame, x, h * 0.12, span * 0.85, [255, 252, 248], 0.9 * strength);
+  drawGlow(frame, x, h * 0.12, span * reach, [255, 252, 248], 0.9 * strength);
 }
 
 // --- Scenes ---
@@ -379,6 +396,10 @@ function withStrength(fall: Fall, intensity: Intensity): Fall {
   return { ...fall, count: fall.count * amount, length: scaled(fall.length), speed: scaled(fall.speed) };
 }
 
+// Seconds between shooting stars.
+const EVENING_SHOOTING_STAR_EVERY = 16;
+const NIGHT_PAGE_SHOOTING_STAR_EVERY = 5;
+
 const SUNSET_SKY: Rgb = [232, 172, 146];
 
 const clear: SceneBuilder = ({ timeOfDay: time, moonDay }) => frame => {
@@ -388,7 +409,7 @@ const clear: SceneBuilder = ({ timeOfDay: time, moonDay }) => frame => {
     const moon = { x: w * 0.76, y: h * 0.2, radius: span * 0.12, day: moonDay ?? 0 };
     drawStars(frame, 130, moon);
     drawMoon(frame, moon);
-    drawShootingStar(frame);
+    drawShootingStar(frame, EVENING_SHOOTING_STAR_EVERY);
   } else if (time === 'sunset') {
     drawWash(frame, SUNSET_SKY, 0.02, 0.2);
     drawSun(frame, { x: w / 2, y: h * 0.56, radius: sunRadius(frame) * 1.08, look: SUN_LOOKS.sunset });
@@ -418,7 +439,7 @@ const partlyCloudy: SceneBuilder = ({ timeOfDay: time, moonDay }) => frame => {
     else drawWash(frame, [150, 182, 214], 0.2, 0.04);
     drawSun(frame, { x: w * 0.64, y: h * 0.3, radius: sunRadius(frame) * 0.85, look: SUN_LOOKS[time] });
   }
-  drawClouds(frame, time);
+  drawClouds(frame, CLOUD_COLORS[time]);
 };
 
 const VAPOR_COLORS: Record<TimeOfDay, Rgb> = {
@@ -475,15 +496,23 @@ const rain: SceneBuilder = ({ timeOfDay: time, intensity }) => frame => {
   }, intensity));
 };
 
-const thunder: SceneBuilder = ({ timeOfDay: time }) => frame => {
-  drawWash(frame, STORM_SKY, 0.18, 0.08);
-  drawVapor(frame, STORM_SKY, 1.5, [
-    { y: 0.08, height: 0.5, speed: 14, alpha: 0.24 },
-    { y: 0.26, height: 0.5, speed: 22, alpha: 0.18 },
+interface StormLook {
+  cloud: Rgb;
+  /** How thick the two cloud bands are. */
+  cloudAlpha: [number, number];
+  rain: Rgb;
+  lightning: Lightning;
+}
+
+const storm = (look: StormLook): Scene => frame => {
+  drawWash(frame, look.cloud, 0.18, 0.08);
+  drawVapor(frame, look.cloud, 1.5, [
+    { y: 0.08, height: 0.5, speed: 14, alpha: look.cloudAlpha[0] },
+    { y: 0.26, height: 0.5, speed: 22, alpha: look.cloudAlpha[1] },
   ]);
-  drawLightning(frame);
+  drawLightning(frame, look.lightning);
   drawStreaks(frame, {
-    color: rainColor(time),
+    color: look.rain,
     count: 270,
     length: [26, 76],
     width: [0.8, 2],
@@ -492,6 +521,16 @@ const thunder: SceneBuilder = ({ timeOfDay: time }) => frame => {
     slant: 0.16,
   });
 };
+
+const thunder: SceneBuilder = ({ timeOfDay: time }) =>
+  storm({ cloud: STORM_SKY, cloudAlpha: [0.24, 0.18], rain: rainColor(time), lightning: { every: 14, spread: 8, reach: 0.85 } });
+
+/**
+ * On the dark page a dark storm vanishes, so here the clouds are pale, as if
+ * lit from inside, and the lightning comes twice as often.
+ */
+const eveningThunder: SceneBuilder = () =>
+  storm({ cloud: [150, 160, 192], cloudAlpha: [0.5, 0.38], rain: [180, 196, 228], lightning: { every: 7, spread: 3.2, reach: 1.1 } });
 
 const SNOW_SKY: Record<TimeOfDay, Rgb> = {
   sunrise: [180, 164, 184],
@@ -532,4 +571,104 @@ const SCENES: Record<WeatherCategory, SceneBuilder> = {
   snow,
 };
 
-export const createScene = (scene: WeatherScene): Scene => SCENES[scene.category](scene);
+// --- Night page ---
+// On day paper a clear or cloudy night gets a deep sky of its own, and the
+// page's colors turn to night with it. Evening colors keep the scenes above.
+
+const NIGHT_PAGE_SKY: [stop: number, color: Rgb][] = [[0, [20, 27, 48]], [0.55, [31, 40, 66]], [1, [52, 58, 82]]];
+const MOONLIGHT: Rgb = [150, 165, 205];
+const NIGHT_PAGE_CLOUDS: CloudColors = { lit: [96, 108, 146], shaded: [46, 56, 88] };
+const NIGHT_PAGE_VAPOR: Rgb = [92, 102, 138];
+
+function drawNightSky(frame: Frame) {
+  const { ctx, w, h, span } = frame;
+  const gradient = ctx.createLinearGradient(0, 0, 0, h);
+  for (const [stop, color] of NIGHT_PAGE_SKY) gradient.addColorStop(stop, rgba(color, 1));
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, w, h);
+  // Faint warmth along the horizon, from lights far off.
+  drawGlow(frame, w / 2, h * 1.05, span * 0.75, [120, 100, 120], 0.25);
+}
+
+const nightPageMoon = ({ w, h, span }: Frame, moonDay: number | null): Moon =>
+  ({ x: w * 0.76, y: h * 0.2, radius: span * 0.12, day: moonDay ?? 0 });
+
+/** Moonlight spread wide across the sky, brighter as the moon fills. */
+function drawMoonlight(frame: Frame, { x, y, day }: Moon, alpha: number) {
+  if (day === 0) return;
+  const illuminated = (1 - Math.cos((day / MOON_DAYS) * Math.PI * 2)) / 2;
+  drawGlow(frame, x, y, frame.span * 0.6, MOONLIGHT, alpha * (0.3 + 0.7 * illuminated));
+}
+
+/** Pinpricks, mostly faint, thinning toward the horizon. */
+function drawFineStars(frame: Frame, atReference: number, moon: Moon) {
+  const { ctx, w, h, t, scale } = frame;
+  const halo = flakeSprite([210, 214, 235], 0.2);
+  ctx.fillStyle = '#f3f1ea';
+  for (let i = 0, count = countFor(frame, atReference); i < count; i++) {
+    const x = hash(i * 12.9898 + 78.233) * w;
+    const y = Math.pow(hash(i * 39.346 + 11.135), 1.5) * h * 0.95;
+    if (moon.day !== 0 && Math.hypot(x - moon.x, y - moon.y) < moon.radius * 1.2) continue;
+    const brightness = Math.pow(hash(i * 73.156 + 52.235), 6);
+    const twinkle = 0.85 + 0.15 * Math.sin(t * (0.4 + hash(i) * 0.9) + i);
+    const size = (0.4 + brightness) * 0.95 * scale;
+    ctx.globalAlpha = (0.35 + brightness * 0.65 * (1 - (y / h) * 0.6)) * twinkle;
+    if (brightness > 0.6) {
+      const reach = size * 3.2;
+      ctx.drawImage(halo, x - reach, y - reach, reach * 2, reach * 2);
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+const nightPageClear: SceneBuilder = ({ moonDay }) => frame => {
+  const moon = nightPageMoon(frame, moonDay);
+  drawNightSky(frame);
+  drawMoonlight(frame, moon, 0.14);
+  drawFineStars(frame, 650, moon);
+  drawMoon(frame, moon);
+  drawShootingStar(frame, NIGHT_PAGE_SHOOTING_STAR_EVERY);
+};
+
+const nightPagePartlyCloudy: SceneBuilder = ({ moonDay }) => frame => {
+  const moon = nightPageMoon(frame, moonDay);
+  drawNightSky(frame);
+  drawMoonlight(frame, moon, 0.14);
+  drawFineStars(frame, 400, moon);
+  drawMoon(frame, moon);
+  drawShootingStar(frame, NIGHT_PAGE_SHOOTING_STAR_EVERY);
+  drawClouds(frame, NIGHT_PAGE_CLOUDS);
+};
+
+/** No stars, and the moon only a glow through the cloud. */
+const nightPageCloudy: SceneBuilder = ({ moonDay }) => frame => {
+  const moon = nightPageMoon(frame, moonDay);
+  drawNightSky(frame);
+  drawMoonlight(frame, moon, 0.5);
+  drawVapor(frame, NIGHT_PAGE_VAPOR, 1.5, [
+    { y: 0.12, height: 0.55, speed: 7, alpha: 0.5 },
+    { y: 0.38, height: 0.6, speed: 11, alpha: 0.4 },
+    { y: 0.74, height: 0.6, speed: 9, alpha: 0.3 },
+  ]);
+  drawMoonlight(frame, moon, 0.12);
+};
+
+const NIGHT_PAGE_SCENES: Record<NightPageCategory, SceneBuilder> = {
+  clear: nightPageClear,
+  'partly-cloudy': nightPagePartlyCloudy,
+  cloudy: nightPageCloudy,
+};
+
+// Scenes drawn differently for the dark page.
+const EVENING_SCENES: Partial<Record<WeatherCategory, SceneBuilder>> = {
+  thunder: eveningThunder,
+};
+
+export function createScene(scene: WeatherScene, palette: Palette): Scene {
+  if (isNightPage(scene, palette)) return NIGHT_PAGE_SCENES[scene.category as NightPageCategory](scene);
+  const evening = palette === 'evening' ? EVENING_SCENES[scene.category] : undefined;
+  return (evening ?? SCENES[scene.category])(scene);
+}

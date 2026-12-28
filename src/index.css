@@ -89,6 +89,63 @@
 }
 
 @layer base {
+  /* Night page: on day paper, a clear or cloudy night turns the page to sky.
+     Moonlight on navy, kept apart from evening's warm lamplight. */
+  .night-page {
+    /* Dark scrollbars and form controls. Important, to win over the light
+       color-scheme next-themes sets on <html> as an inline style. */
+    color-scheme: dark !important;
+
+    --background: 226 38% 12%;
+    --foreground: 38 30% 90%;
+
+    --card: 225 32% 16%;
+    --card-foreground: 38 30% 90%;
+    --popover: 225 32% 16%;
+    --popover-foreground: 38 30% 90%;
+
+    --primary: 36 40% 72%;
+    --primary-foreground: 226 38% 12%;
+
+    --secondary: 225 26% 21%;
+    --secondary-foreground: 38 30% 90%;
+    --muted: 225 26% 21%;
+    --muted-foreground: 225 14% 72%;
+    --accent: 225 26% 21%;
+    --accent-foreground: 38 30% 90%;
+
+    --destructive: 5 60% 72%;
+    --destructive-foreground: 226 38% 12%;
+    --success: 142 22% 64%;
+    --success-foreground: 226 38% 12%;
+    --warning: 38 48% 64%;
+    --warning-foreground: 226 38% 12%;
+    --info: 210 22% 72%;
+    --info-foreground: 226 38% 12%;
+
+    --border: 225 20% 28%;
+    --input: 225 18% 36%;
+    --ring: 36 40% 72%;
+  }
+
+  /* The moon is as bright as the text, so a haze of sky keeps words readable
+     where they cross it. Dark lettering on light fills goes without, or the
+     haze would smudge it. */
+  .night-page body {
+    text-shadow: 0 0 6px hsl(var(--background) / 0.9), 0 0 18px hsl(var(--background) / 0.6);
+  }
+
+  .night-page :is(.bg-primary, .bg-foreground, .bg-destructive, .bg-success, .bg-warning, .bg-info) {
+    text-shadow: none;
+  }
+
+  /* While the page turns to night or back, its colors fade with the sky.
+     Elements with transitions of their own keep them. */
+  .colors-changing,
+  .colors-changing *:not([class*="transition"]) {
+    transition: color 0.8s ease, background-color 0.8s ease, border-color 0.8s ease !important;
+  }
+
   * {
     @apply border-border;
   }
@@ -354,7 +411,8 @@
     @apply absolute right-0 top-0;
   }
 
-  .dark .letter-stamp {
+  .dark .letter-stamp,
+  .night-page .letter-stamp {
     filter: drop-shadow(0 1px 1.5px hsl(30 30% 5% / 0.4)) brightness(0.84);
   }
 

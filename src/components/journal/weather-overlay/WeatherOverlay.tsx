@@ -1,11 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import type { WeatherCategory, WeatherScene } from './types';
+import type { Palette, WeatherCategory, WeatherScene } from './types';
 import { createFrame, createScene } from './scenes';
 
 interface WeatherOverlayProps {
-  /** Key the component by weatherSceneKey, so a new scene fades in. */
+  /** Key the component by weatherSceneKey and palette, so a new scene fades in. */
   scene: WeatherScene;
+  palette: Palette;
 }
 
 // Rain and snow need every frame; slow scenes look the same at half the work.
@@ -26,7 +27,7 @@ const EVENING_STRENGTH: Record<WeatherCategory, number> = {
   fog: 0.35,
   drizzle: 0.6,
   rain: 0.6,
-  thunder: 0.4,
+  thunder: 0.55,
   sleet: 0.5,
   snow: 0.5,
 };
@@ -35,11 +36,13 @@ const CLEAR_NIGHT_STRENGTH = 0.38;
 const eveningStrength = ({ category, timeOfDay }: WeatherScene) =>
   category === 'clear' && timeOfDay === 'night' ? CLEAR_NIGHT_STRENGTH : EVENING_STRENGTH[category];
 
+const FULL_STRENGTH = 1;
+
 /**
  * Fullscreen weather behind the page. Wrap in <AnimatePresence> so one scene
  * dissolves into the next.
  */
-const WeatherOverlay: React.FC<WeatherOverlayProps> = ({ scene }) => {
+const WeatherOverlay: React.FC<WeatherOverlayProps> = ({ scene, palette }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -47,7 +50,7 @@ const WeatherOverlay: React.FC<WeatherOverlayProps> = ({ scene }) => {
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
 
-    const drawScene = createScene(scene);
+    const drawScene = createScene(scene, palette);
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const minFrameMs = SLOW_CATEGORIES.includes(scene.category) ? SLOW_FRAME_MS : 0;
     let animationFrame = 0;
@@ -94,7 +97,7 @@ const WeatherOverlay: React.FC<WeatherOverlayProps> = ({ scene }) => {
       window.removeEventListener('resize', handleResize);
       reducedMotion.removeEventListener('change', start);
     };
-  }, [scene]);
+  }, [scene, palette]);
 
   return (
     <motion.div
@@ -110,8 +113,8 @@ const WeatherOverlay: React.FC<WeatherOverlayProps> = ({ scene }) => {
     >
       <canvas
         ref={canvasRef}
-        className="block w-full h-full dark:opacity-[var(--evening-strength)]"
-        style={{ '--evening-strength': eveningStrength(scene) } as React.CSSProperties}
+        className="block w-full h-full"
+        style={{ opacity: palette === 'evening' ? eveningStrength(scene) : FULL_STRENGTH }}
       />
     </motion.div>
   );

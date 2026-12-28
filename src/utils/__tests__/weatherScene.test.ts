@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { deriveWeatherScene, weatherSceneKey } from '@/components/journal/weather-overlay';
+import { deriveWeatherScene, isNightPage, weatherSceneKey } from '@/components/journal/weather-overlay';
+import type { WeatherScene } from '@/components/journal/weather-overlay';
 import { deriveMoonDay } from '@/components/journal/weather-overlay/types';
 import { WEATHER_CODE_MAP } from '@/utils/weatherUtils';
 import type { WeatherData } from '@/types';
@@ -64,11 +65,12 @@ describe('deriveWeatherScene', () => {
     expect(look(description)).toBe(expected);
   });
 
-  it('has a moon only on nights when the sky is visible', () => {
+  it('has a moon on clear and cloudy nights, but not behind rain', () => {
     expect(deriveWeatherScene(weather('Clear sky'), NIGHT).moonDay).not.toBeNull();
     expect(deriveWeatherScene(weather('Partly cloudy'), NIGHT).moonDay).not.toBeNull();
     expect(deriveWeatherScene(weather('Clear sky'), NOON).moonDay).toBeNull();
-    expect(deriveWeatherScene(weather('Overcast'), NIGHT).moonDay).toBeNull();
+    expect(deriveWeatherScene(weather('Overcast'), NIGHT).moonDay).not.toBeNull();
+    expect(deriveWeatherScene(weather('Light rain'), NIGHT).moonDay).toBeNull();
   });
 
   it('gives different strengths different keys', () => {
@@ -150,5 +152,26 @@ describe('time of day', () => {
 
   it('ignores sun times from another part of the year', () => {
     expect(timeOfDay('2026-06-21T17:30:00', winter)).toBe('sunset');
+  });
+});
+
+describe('isNightPage', () => {
+  const night = (category: WeatherScene['category']): WeatherScene =>
+    ({ category, timeOfDay: 'night', intensity: 'moderate', moonDay: 11 });
+
+  it.each(['clear', 'partly-cloudy', 'cloudy'] as const)('turns a %s night on day paper to sky', category => {
+    expect(isNightPage(night(category), 'paper')).toBe(true);
+  });
+
+  it.each(['rain', 'snow', 'fog', 'thunder'] as const)('keeps the paper for a %s night', category => {
+    expect(isNightPage(night(category), 'paper')).toBe(false);
+  });
+
+  it('leaves evening colors as they are', () => {
+    expect(isNightPage(night('clear'), 'evening')).toBe(false);
+  });
+
+  it.each(['sunrise', 'day', 'sunset'] as const)('stays off at %s', timeOfDay => {
+    expect(isNightPage({ ...night('clear'), timeOfDay }, 'paper')).toBe(false);
   });
 });

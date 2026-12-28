@@ -197,24 +197,108 @@ export const coronaSprite = (color: Rgb) =>
     }),
   );
 
+interface Mare {
+  x: number;
+  y: number;
+  /** Half-width and half-height, as fractions of the moon's radius. */
+  rx: number;
+  ry: number;
+}
+
+/** The moon's dark plains, where they sit on its face, north up. */
+const MARIA: Mare[] = [
+  { x: -0.56, y: -0.04, rx: 0.36, ry: 0.56 }, // Ocean of Storms
+  { x: -0.26, y: -0.4, rx: 0.34, ry: 0.3 }, // Sea of Rains
+  { x: 0.16, y: -0.38, rx: 0.21, ry: 0.2 }, // Sea of Serenity
+  { x: 0.33, y: -0.07, rx: 0.25, ry: 0.21 }, // Sea of Tranquility
+  { x: 0.7, y: -0.3, rx: 0.13, ry: 0.12 }, // Sea of Crises
+  { x: 0.6, y: 0.15, rx: 0.15, ry: 0.21 }, // Sea of Fertility
+  { x: 0.37, y: 0.29, rx: 0.11, ry: 0.11 }, // Sea of Nectar
+  { x: -0.2, y: 0.36, rx: 0.24, ry: 0.19 }, // Sea of Clouds
+  { x: -0.47, y: 0.43, rx: 0.13, ry: 0.11 }, // Sea of Moisture
+  { x: 0.02, y: -0.15, rx: 0.15, ry: 0.12 }, // Sea of Vapors
+  { x: -0.08, y: -0.7, rx: 0.45, ry: 0.1 }, // Sea of Cold
+];
+
+interface RayCrater {
+  x: number;
+  y: number;
+  radius: number;
+  /** How far its bright rays reach. */
+  reach: number;
+}
+
+/** Young craters, bright, with rays thrown across the surface. */
+const RAY_CRATERS: RayCrater[] = [
+  { x: -0.12, y: 0.72, radius: 0.035, reach: 0.55 }, // Tycho
+  { x: -0.3, y: -0.12, radius: 0.03, reach: 0.25 }, // Copernicus
+  { x: -0.62, y: -0.18, radius: 0.022, reach: 0.18 }, // Kepler
+  { x: -0.72, y: -0.4, radius: 0.02, reach: 0.08 }, // Aristarchus
+];
+
+const HIGHLANDS: Rgb = [236, 232, 222];
+const MARE_GREY: Rgb = [150, 151, 156];
+
+/** Overlapping soft pools, so neighbouring plains run into one another. */
+function mareDensity(x: number, y: number, ragged: number): number {
+  let density = 0;
+  for (const mare of MARIA) {
+    const distance = Math.hypot((x - mare.x) / mare.rx, (y - mare.y) / mare.ry) + ragged;
+    density += Math.exp(-distance * distance * 1.6);
+  }
+  return clamp(density, 0, 1);
+}
+
+function rayBrightness(x: number, y: number): number {
+  let bright = 0;
+  for (const crater of RAY_CRATERS) {
+    const distance = Math.hypot(x - crater.x, y - crater.y);
+    if (distance > crater.reach) continue;
+    const spokes = smoothstep(0.55, 0.9, fractalNoise((Math.atan2(y - crater.y, x - crater.x) / Math.PI + 1) * 12, 0.5, 24, 9));
+    const rays = spokes * smoothstep(crater.reach, crater.radius, distance) * 0.5;
+    bright = Math.max(bright, 0.6 * smoothstep(crater.radius * 1.6, crater.radius * 0.4, distance), rays);
+  }
+  return bright;
+}
+
+const MOON_SIZE = 512;
+
 /**
- * The moon, with faint maria. `phase` runs 0 (new) to 0.5 (full) to 1, lit from
- * the right while it grows and from the left as it wanes, as seen from the north.
+ * The moon: its dark plains and bright craters in their real places, and a
+ * ragged edge of shadow where mountains catch the light. `phase` runs 0 (new)
+ * to 0.5 (full) to 1, lit from the right while it grows and from the left as
+ * it wanes, as seen from the north.
  */
 export const moonSprite = (phase: number) =>
-  sprite(`moon-${phase}`, 384, 384, ctx =>
-    paintPixels(ctx, 384, 384, (x, y) => {
-      const nx = (x - 191.5) / 190;
-      const ny = (y - 191.5) / 190;
+  sprite(`moon-${phase}`, MOON_SIZE, MOON_SIZE, ctx =>
+    paintPixels(ctx, MOON_SIZE, MOON_SIZE, (x, y) => {
+      const half = MOON_SIZE / 2;
+      const nx = (x - half + 0.5) / (half - 1);
+      const ny = (y - half + 0.5) / (half - 1);
       const r = Math.hypot(nx, ny);
-      if (r >= 1) return [[255, 255, 255], 0];
+      if (r >= 1) return [HIGHLANDS, 0];
       // Tipped a little, as the moon hangs in the sky.
       const across = nx * 0.94 - ny * 0.34;
+      const down = nx * 0.34 + ny * 0.94;
+      const depth = Math.sqrt(1 - r * r);
+
+      const ragged = (fractalNoise(nx * 2.5 + 9, ny * 2.5 + 9, 64, 3) - 0.5) * 0.8;
+      // Plains are darker in some places than others.
+      const patchy = 0.72 + 0.4 * fractalNoise(nx * 5 + 2, ny * 5 + 2, 64, 7);
+      const mare = mareDensity(across, down, ragged) * patchy;
+      // Small craters everywhere, pocking the highlands most.
+      const pocks = fractalNoise(nx * 26 + 40, ny * 26 + 40, 256, 11) - 0.5;
+      let color = mixRgb(HIGHLANDS, MARE_GREY, clamp(mare * 0.78 + pocks * (0.3 - mare * 0.18), 0, 1));
+      color = mixRgb(color, [255, 253, 246], rayBrightness(across, down) * (1 - mare * 0.4));
+
+      // Toward the shadow, mountains catch the last light and craters fill with dark.
       const angle = phase * Math.PI * 2;
-      const facing = across * Math.sin(angle) - Math.sqrt(1 - r * r) * Math.cos(angle);
+      const facing = across * Math.sin(angle) - depth * Math.cos(angle);
+      const relief = (fractalNoise(nx * 18 + 3, ny * 18 + 3, 256, 21) - 0.5) * 0.09;
+      const daylight = smoothstep(-0.03, 0.32, facing + relief);
       // The dark side keeps a trace of light reflected from the earth.
-      const lit = 0.08 + 0.92 * smoothstep(-0.06, 0.2, facing);
-      const maria = smoothstep(0.36, 0.76, fractalNoise(nx * 2.2 + 9, ny * 2.2 + 9, 64, 3));
-      return [mixRgb([255, 252, 242], [208, 208, 212], maria * 0.3), smoothstep(1, 0.985, r) * lit];
+      const lit = 0.07 + 0.93 * Math.pow(daylight, 0.85);
+      const shade = 0.9 + 0.1 * depth;
+      return [mixRgb([0, 0, 0], color, shade), smoothstep(1, 0.99, r) * lit];
     }),
   );
