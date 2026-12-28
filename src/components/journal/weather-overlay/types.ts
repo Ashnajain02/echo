@@ -14,6 +14,13 @@ export type TimeOfDay = 'sunrise' | 'day' | 'sunset' | 'night';
 
 export type Intensity = 'light' | 'moderate' | 'heavy';
 
+/** The page's colors behind the weather: day paper, or evening's lamplight. */
+export type Palette = 'paper' | 'evening';
+
+/** On day paper, clear and cloudy nights turn the whole page to night sky. */
+export type NightPageCategory = Extract<WeatherCategory, 'clear' | 'partly-cloudy' | 'cloudy'>;
+const NIGHT_PAGE_CATEGORIES: WeatherCategory[] = ['clear', 'partly-cloudy', 'cloudy'];
+
 /** Everything that decides which weather is drawn behind an entry. */
 export interface WeatherScene {
   category: WeatherCategory;
@@ -118,7 +125,8 @@ export function deriveWeatherScene(weather: WeatherData, date: string): WeatherS
   const time = parseLocal(date);
   const category = deriveWeatherCategory(weather.description);
   const timeOfDay = deriveTimeOfDay(time, weather);
-  const showsMoon = timeOfDay === 'night' && (category === 'clear' || category === 'partly-cloudy');
+  // Behind cloud the moon still shows, as a glow on the night page.
+  const showsMoon = timeOfDay === 'night' && NIGHT_PAGE_CATEGORIES.includes(category);
   return {
     category,
     timeOfDay,
@@ -126,6 +134,9 @@ export function deriveWeatherScene(weather: WeatherData, date: string): WeatherS
     moonDay: showsMoon ? deriveMoonDay(time) : null,
   };
 }
+
+export const isNightPage = ({ category, timeOfDay }: WeatherScene, palette: Palette) =>
+  palette === 'paper' && timeOfDay === 'night' && NIGHT_PAGE_CATEGORIES.includes(category);
 
 /** Two scenes with the same key look identical. */
 export const weatherSceneKey = ({ category, timeOfDay, intensity, moonDay }: WeatherScene) =>

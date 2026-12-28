@@ -3,7 +3,8 @@ import type { Config } from "tailwindcss";
 import tailwindcssAnimate from "tailwindcss-animate";
 
 export default {
-  darkMode: ["class"],
+  // The night page is dark too, so dark: styles (dialog veils) apply there.
+  darkMode: ["variant", ["&:is(.dark *)", "&:is(.night-page *)"]],
   content: [
     "./pages/**/*.{ts,tsx}",
     "./components/**/*.{ts,tsx}",
