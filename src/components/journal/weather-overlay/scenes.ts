@@ -138,12 +138,29 @@ interface Moon {
   day: number;
 }
 
+/** The moon's radius, as a share of `span`. */
+const MOON_RADIUS = 0.12;
+// Painting a moon takes a moment, so there are two sizes: enough for a phone,
+// and enough for a large screen.
+const MOON_SPRITE_SIZES = [256, 512];
+
+const moonSpriteFor = (day: number, pixelWidth: number) =>
+  moonSprite(day / MOON_DAYS, MOON_SPRITE_SIZES.find(size => size >= pixelWidth) ?? MOON_SPRITE_SIZES[1]);
+
+/**
+ * Paints the moon for a screen this size ahead of time, so the first night
+ * shown doesn't stall while it is painted.
+ */
+export function prepareMoon(day: number, width: number, height: number, pixelRatio: number) {
+  if (day !== 0) moonSpriteFor(day, Math.sqrt(width * height) * MOON_RADIUS * 2 * pixelRatio);
+}
+
 function drawMoon(frame: Frame, { x, y, radius, day }: Moon) {
   if (day === 0) return; // A new moon can't be seen.
-  const phase = day / MOON_DAYS;
-  const illuminated = (1 - Math.cos(phase * Math.PI * 2)) / 2;
+  const illuminated = (1 - Math.cos((day / MOON_DAYS) * Math.PI * 2)) / 2;
   drawGlow(frame, x, y, radius * 3.4, [255, 250, 232], 0.12 + 0.48 * illuminated);
-  frame.ctx.drawImage(moonSprite(phase), x - radius, y - radius, radius * 2, radius * 2);
+  const pixelRatio = frame.ctx.getTransform().a;
+  frame.ctx.drawImage(moonSpriteFor(day, radius * 2 * pixelRatio), x - radius, y - radius, radius * 2, radius * 2);
 }
 
 function drawStars(frame: Frame, atReference: number, moon: Moon) {
@@ -406,7 +423,7 @@ const clear: SceneBuilder = ({ timeOfDay: time, moonDay }) => frame => {
   const { w, h, span } = frame;
   if (time === 'night') {
     drawWash(frame, NIGHT_SKY, 0.21, 0.1);
-    const moon = { x: w * 0.76, y: h * 0.2, radius: span * 0.12, day: moonDay ?? 0 };
+    const moon = { x: w * 0.76, y: h * 0.2, radius: span * MOON_RADIUS, day: moonDay ?? 0 };
     drawStars(frame, 130, moon);
     drawMoon(frame, moon);
     drawShootingStar(frame, EVENING_SHOOTING_STAR_EVERY);
@@ -429,7 +446,7 @@ const partlyCloudy: SceneBuilder = ({ timeOfDay: time, moonDay }) => frame => {
   const { w, h, span } = frame;
   if (time === 'night') {
     drawWash(frame, NIGHT_SKY, 0.21, 0.1);
-    const moon = { x: w * 0.7, y: h * 0.24, radius: span * 0.12, day: moonDay ?? 0 };
+    const moon = { x: w * 0.7, y: h * 0.24, radius: span * MOON_RADIUS, day: moonDay ?? 0 };
     drawStars(frame, 70, moon);
     drawMoon(frame, moon);
   } else if (time === 'sunrise') {
@@ -591,7 +608,7 @@ function drawNightSky(frame: Frame) {
 }
 
 const nightPageMoon = ({ w, h, span }: Frame, moonDay: number | null): Moon =>
-  ({ x: w * 0.76, y: h * 0.2, radius: span * 0.12, day: moonDay ?? 0 });
+  ({ x: w * 0.76, y: h * 0.2, radius: span * MOON_RADIUS, day: moonDay ?? 0 });
 
 /** Moonlight spread wide across the sky, brighter as the moon fills. */
 function drawMoonlight(frame: Frame, { x, y, day }: Moon, alpha: number) {

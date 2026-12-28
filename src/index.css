@@ -139,11 +139,10 @@
     text-shadow: none;
   }
 
-  /* While the page turns to night or back, its colors fade with the sky.
-     Elements with transitions of their own keep them. */
-  .colors-changing,
-  .colors-changing *:not([class*="transition"]) {
-    transition: color 0.8s ease, background-color 0.8s ease, border-color 0.8s ease !important;
+  /* While the page's colors fade (useNightPageColors), elements that ease
+     their own color changes would restart every frame and fall behind. */
+  .page-colors-fading :is([class*="transition"], .quiet-action) {
+    transition-duration: 0s !important;
   }
 
   * {

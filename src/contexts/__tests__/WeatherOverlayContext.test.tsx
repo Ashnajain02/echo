@@ -6,6 +6,7 @@ import type { WeatherScene } from '@/components/journal/weather-overlay';
 
 // jsdom has no canvas; sprites are simply left blank.
 vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+window.matchMedia = (() => ({ matches: false, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
 
 const theme = vi.hoisted(() => ({ resolvedTheme: 'light' as string, forcedTheme: undefined as string | undefined }));
 vi.mock('next-themes', () => ({ useTheme: () => theme }));

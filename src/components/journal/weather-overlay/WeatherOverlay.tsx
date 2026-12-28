@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import type { Palette, WeatherCategory, WeatherScene } from './types';
 import { createFrame, createScene } from './scenes';
+import { pixelRatio } from './prepare';
 
 interface WeatherOverlayProps {
   /** Key the component by weatherSceneKey and palette, so a new scene fades in. */
@@ -13,8 +14,6 @@ interface WeatherOverlayProps {
 const SLOW_CATEGORIES: WeatherCategory[] = ['clear', 'partly-cloudy', 'cloudy', 'fog'];
 const SLOW_FRAME_MS = 1000 / 30;
 
-// Past 2x the extra pixels can't be seen, only paid for in battery.
-const MAX_PIXEL_RATIO = 2;
 
 /**
  * How strongly each scene shows in evening colors. The scenes are painted for
@@ -60,7 +59,7 @@ const WeatherOverlay: React.FC<WeatherOverlayProps> = ({ scene, palette }) => {
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
       if (!w || !h) return;
-      const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+      const ratio = pixelRatio();
       const pixelWidth = Math.round(w * ratio);
       const pixelHeight = Math.round(h * ratio);
       if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {

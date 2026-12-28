@@ -261,18 +261,16 @@ function rayBrightness(x: number, y: number): number {
   return bright;
 }
 
-const MOON_SIZE = 512;
-
 /**
  * The moon: its dark plains and bright craters in their real places, and a
  * ragged edge of shadow where mountains catch the light. `phase` runs 0 (new)
  * to 0.5 (full) to 1, lit from the right while it grows and from the left as
- * it wanes, as seen from the north.
+ * it wanes, as seen from the north. `size` is its width in pixels.
  */
-export const moonSprite = (phase: number) =>
-  sprite(`moon-${phase}`, MOON_SIZE, MOON_SIZE, ctx =>
-    paintPixels(ctx, MOON_SIZE, MOON_SIZE, (x, y) => {
-      const half = MOON_SIZE / 2;
+export const moonSprite = (phase: number, size: number) =>
+  sprite(`moon-${phase}-${size}`, size, size, ctx =>
+    paintPixels(ctx, size, size, (x, y) => {
+      const half = size / 2;
       const nx = (x - half + 0.5) / (half - 1);
       const ny = (y - half + 0.5) / (half - 1);
       const r = Math.hypot(nx, ny);

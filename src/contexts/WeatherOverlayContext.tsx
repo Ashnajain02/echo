@@ -9,7 +9,8 @@ import React, {
 } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { useTheme } from 'next-themes';
-import { WeatherOverlay, isNightPage, weatherSceneKey } from '@/components/journal/weather-overlay';
+import { useNightPageColors } from '@/hooks/useNightPageColors';
+import { WeatherOverlay, isNightPage, prepareScene, weatherSceneKey } from '@/components/journal/weather-overlay';
 import type { Palette, WeatherScene } from '@/components/journal/weather-overlay';
 
 /**
@@ -49,28 +50,6 @@ function sameWeather(a: WeatherScene | null, b: WeatherScene | null) {
   if (a === b) return true;
   if (!a || !b) return false;
   return weatherSceneKey(a) === weatherSceneKey(b);
-}
-
-const NIGHT_PAGE_CLASS = 'night-page';
-const COLORS_CHANGING_CLASS = 'colors-changing';
-// A little longer than the overlay's own fade, so the colors finish with it.
-const COLOR_CHANGE_MS = 900;
-
-/** Turns the page's colors to night, fading them with the sky. */
-function useNightPageColors(nightPage: boolean) {
-  useEffect(() => {
-    const root = document.documentElement;
-    if (root.classList.contains(NIGHT_PAGE_CLASS) === nightPage) return;
-    root.classList.add(COLORS_CHANGING_CLASS);
-    root.classList.toggle(NIGHT_PAGE_CLASS, nightPage);
-    const timer = window.setTimeout(() => root.classList.remove(COLORS_CHANGING_CLASS), COLOR_CHANGE_MS);
-    return () => {
-      window.clearTimeout(timer);
-      root.classList.remove(COLORS_CHANGING_CLASS);
-    };
-  }, [nightPage]);
-
-  useEffect(() => () => document.documentElement.classList.remove(NIGHT_PAGE_CLASS), []);
 }
 
 function visibleArea(rect: DOMRect): number {
@@ -138,6 +117,7 @@ export const WeatherOverlayProvider: React.FC<{ children: React.ReactNode }> = (
       if (!existing || existing.element !== registration.element) {
         observer?.observe(registration.element);
       }
+      if (!existing || !sameWeather(existing.weather, registration.weather)) prepareScene(registration.weather);
       registry.set(id, registration);
       recompute();
     },

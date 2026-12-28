@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
+import { prepareScene } from '@/components/journal/weather-overlay';
 import { useFullscreenWeather } from '@/contexts/WeatherOverlayContext';
 import { landingEntry } from '@/data/landingEntry';
-import { demoScene, type DemoWeather } from './demoWeather';
+import { DEMO_WEATHER, demoScene, type DemoWeather } from './demoWeather';
 import LandingEntry from './LandingEntry';
 import PublicHeader from './PublicHeader';
 import StartWriting from './StartWriting';
@@ -41,6 +42,9 @@ const LandingOpening: React.FC<LandingOpeningProps> = ({ demoWeather, onWeatherC
   }, [demoWeather, setEntry]);
 
   useEffect(() => () => setEntry(landingEntry.id, null), [setEntry]);
+
+  // So picking Night doesn't stall while its moon is painted.
+  useEffect(() => DEMO_WEATHER.forEach(weather => prepareScene(demoScene(weather))), []);
 
   return (
     <div ref={openingRef}>
