@@ -145,15 +145,13 @@ export const ChecklistItem = TaskItem.extend({
   },
 
   addNodeView() {
-    const createView = this.parent?.();
-    if (!createView) return null;
+    const createView = this.parent!();
     return (props) => {
       const view = createView(props);
       const item = view.dom as HTMLElement;
       const label = item.querySelector('label')!;
-      const { editor, getPos } = props;
-
       const box = label.querySelector('input')!;
+      const { editor, getPos } = props;
 
       // A press beside the box ticks it too, and mustn't move the cursor. The
       // browser would focus the box, so it's ticked from here instead.
