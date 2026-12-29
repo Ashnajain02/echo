@@ -574,12 +574,7 @@
 .tiptap li.task-item,
 .interactive-content li.task-item {
   display: flex !important;
-  /* center, not flex-start: entry body text uses a tall 1.9 line-height
-     (see ENTRY_PROSE_CLASS), so pinning the checkbox to the top of that
-     line-box left it sitting visibly higher than the text's own glyphs —
-     centering both against the row aligns the checkbox with where the
-     text actually looks like it sits. */
-  align-items: center;
+  align-items: flex-start;
   gap: 0.5rem;
   list-style: none;
   margin: 0.25rem 0;
@@ -591,6 +586,17 @@
   align-items: center;
   flex-shrink: 0;
   user-select: none;
+  cursor: pointer;
+  /* A bigger area to tap, without moving anything. */
+  padding: 0.25rem 0.5rem;
+  margin: -0.25rem -0.5rem;
+}
+
+/* Makes the label exactly one line of text tall, so the checkbox lines up with
+   the item's first line however long the item is. */
+.tiptap li.task-item > label::before,
+.interactive-content li.task-item > label::before {
+  content: "\200b";
 }
 
 .tiptap li.task-item > label input[type="checkbox"],
@@ -614,8 +620,9 @@
   margin: 0;
 }
 
-.tiptap li.task-item[data-checked="true"] > div,
-.interactive-content li.task-item[data-checked="true"] > div {
+/* Only the item's own text: the items nested under it have their own ticks. */
+.tiptap li.task-item[data-checked="true"] > div > p,
+.interactive-content li.task-item[data-checked="true"] > div > p {
   text-decoration: line-through;
   opacity: 0.6;
 }

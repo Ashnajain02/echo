@@ -8,7 +8,6 @@ import Underline from '@tiptap/extension-underline';
 import Image from '@tiptap/extension-image';
 import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
-import TaskItem from '@tiptap/extension-task-item';
 import { Button } from '@/components/ui/button';
 import { Bold, Italic, Underline as UnderlineIcon, ImagePlus, List, ListOrdered, CheckSquare, Mail, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -19,6 +18,7 @@ import { FutureLetterNode } from '@/features/letters/letterNode';
 import { useFeature } from '@/lib/features';
 import { ENTRY_PROSE_CLASS } from './InteractiveContent';
 import { insertBlock } from './insertBlock';
+import { ChecklistItem, toggleList } from './checklist';
 
 interface RichTextEditorProps {
   content: string;
@@ -113,7 +113,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
           class: 'task-list',
         },
       }),
-      TaskItem.configure({
+      ChecklistItem.configure({
         nested: true,
         HTMLAttributes: {
           class: 'task-item',
@@ -252,7 +252,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       </ToolbarButton>
       <ToolbarButton
         label="Bullet list"
-        onClick={() => editor.chain().focus().toggleBulletList().run()}
+        onClick={() => toggleList(editor, 'bulletList')}
         isActive={editor.isActive('bulletList')}
         disabled={disabled}
       >
@@ -260,7 +260,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       </ToolbarButton>
       <ToolbarButton
         label="Numbered list"
-        onClick={() => editor.chain().focus().toggleOrderedList().run()}
+        onClick={() => toggleList(editor, 'orderedList')}
         isActive={editor.isActive('orderedList')}
         disabled={disabled}
       >
@@ -268,7 +268,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       </ToolbarButton>
       <ToolbarButton
         label="Checklist"
-        onClick={() => editor.chain().focus().toggleTaskList().run()}
+        onClick={() => toggleList(editor, 'taskList')}
         isActive={editor.isActive('taskList')}
         disabled={disabled}
       >
