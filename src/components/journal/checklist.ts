@@ -13,9 +13,15 @@ const ITEM_OF: Record<ListName, 'listItem' | 'taskItem'> = {
 };
 
 const isList = (node: ProseMirrorNode) => node.type.name in ITEM_OF;
-const isInTaskItem = ($pos: ResolvedPos) => $pos.depth > 0 && $pos.node(-1).type.name === 'taskItem';
+
+/** The kind of list item this text is directly in, if any. */
+function itemAround($pos: ResolvedPos) {
+  const name = $pos.depth > 0 ? $pos.node(-1).type.name : '';
+  return name === 'taskItem' || name === 'listItem' ? name : null;
+}
+
 /** In an item's own line, not in a second paragraph under it. */
-const isInTaskItemLine = ($pos: ResolvedPos) => isInTaskItem($pos) && $pos.index(-1) === 0;
+const isFirstLine = ($pos: ResolvedPos) => $pos.index(-1) === 0;
 
 /** The cursor, if it's in text with nothing selected. */
 const getCursor = ({ state }: Editor) => (state.selection instanceof TextSelection ? state.selection.$cursor : null);
@@ -62,48 +68,55 @@ export function toggleList(editor: Editor, to: ListName): boolean {
 function joinLines(editor: Editor, end: number, start: number) {
   return editor.commands.command(({ tr }) => {
     tr.delete(end, start);
-    // Text between two checklists held them apart.
+    // Text between two lists held them apart.
     const $end = tr.doc.resolve(end);
     for (let depth = $end.depth; depth > 0; depth--) {
-      if ($end.node(depth).type.name === 'taskList') joinListBefore(tr, $end.after(depth));
+      if (isList($end.node(depth))) joinListBefore(tr, $end.after(depth));
     }
     tr.setSelection(TextSelection.create(tr.doc, end)).scrollIntoView();
     return true;
   });
 }
 
-/** First removes the checkbox, then joins the text to the line above. */
+/** First removes the checkbox, bullet or number, then joins the text to the line above. */
 function handleBackspace(editor: Editor): boolean {
   const $cursor = getCursor(editor);
   if (!$cursor || $cursor.parentOffset > 0) return false;
-  if (isInTaskItemLine($cursor)) return editor.commands.liftListItem('taskItem');
+  const item = itemAround($cursor);
+  if (item && isFirstLine($cursor)) {
+    // Right after "- " or "1. " started the list, bring back what was typed.
+    if (item === 'listItem' && editor.commands.undoInputRule()) return true;
+    return editor.commands.liftListItem(item);
+  }
 
   const $start = editor.state.doc.resolve($cursor.before());
-  if ($start.nodeBefore?.type.name !== 'taskList') return false;
+  if (!$start.nodeBefore || !isList($start.nodeBefore)) return false;
   const above = Selection.findFrom($start, -1);
   return above instanceof TextSelection && joinLines(editor, above.head, $cursor.pos);
 }
 
-/** Forward delete at the end of a line, next to or inside a checklist. */
+/** Forward delete at the end of a line, next to or inside a list. */
 function handleDelete(editor: Editor): boolean {
   const $cursor = getCursor(editor);
   if (!$cursor || $cursor.parentOffset < $cursor.parent.content.size) return false;
   const below = Selection.findFrom(editor.state.doc.resolve($cursor.after()), 1);
   if (!(below instanceof TextSelection)) return false;
-  if (!isInTaskItem($cursor) && !isInTaskItem(below.$head)) return false;
+  if (!itemAround($cursor) && !itemAround(below.$head)) return false;
   return joinLines(editor, $cursor.pos, below.head);
 }
 
 /** At the start of an item, adds an empty one above it. Splitting would leave the tick on the empty one. */
 function handleEnter(editor: Editor): boolean {
   const $cursor = getCursor(editor);
-  if (!$cursor || $cursor.parentOffset > 0 || $cursor.parent.content.size === 0 || !isInTaskItemLine($cursor)) return false;
+  if (!$cursor || $cursor.parentOffset > 0 || $cursor.parent.content.size === 0) return false;
+  if (itemAround($cursor) !== 'taskItem' || !isFirstLine($cursor)) return false;
   return editor.commands.command(({ tr, state }) => {
     tr.insert($cursor.before(-1), state.schema.nodes.taskItem.createAndFill()!).scrollIntoView();
     return true;
   });
 }
 
+/** A to-do. Its keys also cover bullet and numbered lists, which need the same fixes. */
 export const ChecklistItem = TaskItem.extend({
   addKeyboardShortcuts() {
     const parent = this.parent?.() ?? {};
@@ -113,7 +126,7 @@ export const ChecklistItem = TaskItem.extend({
       ...parent,
       Enter: (props) => handleEnter(this.editor) || parent.Enter(props),
       // The first item can't be nested. Without this, Tab would leave the editor.
-      Tab: (props) => parent.Tab(props) || isInTaskItem(this.editor.state.selection.$from),
+      Tab: (props) => parent.Tab(props) || itemAround(this.editor.state.selection.$from) === 'taskItem',
       Backspace: backspace,
       'Mod-Backspace': backspace,
       'Alt-Backspace': backspace,

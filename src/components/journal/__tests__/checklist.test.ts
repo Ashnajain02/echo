@@ -99,6 +99,50 @@ describe('Delete at the end of an item', () => {
   });
 });
 
+describe.each([['bullet', 'ul'], ['numbered', 'ol']])('in a %s list', (_name, tag) => {
+  const list = (...items: string[]) => `<${tag}>${items.map((text) => `<li>${text}</li>`).join('')}</${tag}>`;
+  const abc = list('<p>a</p>', '<p>b</p>', '<p>c</p>');
+
+  it('Backspace turns an item into plain text', () => {
+    open(abc, 'c');
+    press('Backspace');
+    expect(outline()).toBe('(* a * b) c');
+  });
+
+  it('a second Backspace joins the item above and puts the list back together', () => {
+    open(abc, 'b');
+    press('Backspace');
+    press('Backspace');
+    type('!');
+    expect(outline()).toBe('(* a!b * c)');
+  });
+
+  it('Backspace moves a nested item out one level', () => {
+    open(list(`<p>a</p>${list('<p>b</p>')}`), 'b');
+    press('Backspace');
+    expect(outline()).toBe('(* a * b)');
+  });
+
+  it('Backspace joins a stray line to the text above it in the same item', () => {
+    open(list('<p>a</p><p>b</p>'), 'b');
+    press('Backspace');
+    expect(outline()).toBe('(* ab)');
+  });
+
+  it('Delete at the end of an item joins the next one', () => {
+    open(abc, 'a', 'end');
+    press('Delete');
+    expect(outline()).toBe('(* ab * c)');
+  });
+});
+
+it.each(['- ', '1. '])('Backspace right after "%s" brings back what was typed', (typed) => {
+  open('<p></p>');
+  type(typed);
+  press('Backspace');
+  expect(editor.state.doc.firstChild!.textContent).toBe(typed);
+});
+
 describe('Enter', () => {
   it('leaves the tick on the text when pressed at its start', () => {
     open(ABC, 'b');
